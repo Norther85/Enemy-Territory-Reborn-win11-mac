@@ -5,4 +5,4 @@
 You need your own Wolfenstein: Enemy Territory; it is free on Steam. No game files, textures or bots are in these packages.
 Neither program is signed by Microsoft or Apple, so your system may warn at the first start.
 
-[How to install, and which file goes where](https://github.com/Norther85/Enemy-Territory-Reborn#readme)
+[How to install, and which file goes where](https://github.com/Norther85/Enemy-Territory-Reborn-win11-mac#readme)
