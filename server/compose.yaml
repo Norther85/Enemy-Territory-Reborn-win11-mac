@@ -1,0 +1,46 @@
+name: et-reborn
+services:
+  game:
+    build: { context: .., dockerfile: server/Dockerfile, target: game-bots }
+    image: et-reborn-game
+    environment:
+      SERVER_NAME: ${SERVER_NAME:-ET Reborn}
+      JOIN_PASSWORD: ${JOIN_PASSWORD:-}
+      RCON_PASSWORD: ${RCON_PASSWORD:-}
+      DOWNLOAD_URL: ${DOWNLOAD_URL:-}
+      DEDICATED: ${DEDICATED:-1}
+    ports: ["${BIND:-0.0.0.0}:${GAME_PORT:-27960}:27960/udp"]
+    volumes:
+      - ./gamefiles:/paks:ro
+      - ./maps:/home/et/data/etmain:ro
+      - state:/home/et/data/legacy
+      - bots:/et/legacy/omni-bot/et/user
+    stdin_open: true
+    tty: true
+    restart: unless-stopped
+  web:
+    build: { context: .., dockerfile: server/Dockerfile, target: web }
+    image: et-reborn-web
+    ports: ["${BIND:-0.0.0.0}:${WEB_PORT:-27980}:80"]
+    volumes: ["./maps:/srv/dl/etmain:ro"]
+    restart: unless-stopped
+  panel:
+    build: { context: panel }
+    image: et-reborn-panel
+    environment:
+      RCON_PASSWORD: ${RCON_PASSWORD:-}
+      PANEL_PASSWORD: ${PANEL_PASSWORD:-}
+    ports: ["${PANEL_BIND:-127.0.0.1}:${PANEL_PORT:-27990}:8000"]
+    volumes:
+      - ./gamefiles:/paks:ro
+      - ./maps:/maps
+      - state:/state
+      - bots:/bots:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on: [game]
+    restart: unless-stopped
+volumes:
+  state:
+  bots:

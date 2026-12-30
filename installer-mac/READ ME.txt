@@ -1,0 +1,59 @@
+ENEMY TERRITORY REBORN FOR THE MAC
+
+You need a Mac with Apple silicon (M1 or newer), macOS 12 or newer, the Internet, and 1 GB of free room,
+or 4 GB with the upscaled textures.
+
+
+INSTALL
+
+1. Unpack the zip. If you have the upscaled textures, put hd_4x.pk3 into this folder, next to install.command.
+2. Open the app Terminal. Type bash and a space, drag install.command into its window and press Enter.
+3. Answer the questions, there are only a few. If you have no Enemy Territory yet, the script can load the free
+   original from its makers; you have to accept its licence for that.
+
+In the end you have one app with everything in it, "Enemy Territory Reborn", in your Applications folder or
+wherever you wanted it.
+
+To add the textures later, put hd_4x.pk3 next to install.command or into Downloads and do the same again.
+Your settings stay.
+
+
+WITHOUT THE TERMINAL
+
+You can also drag the app itself out of this folder and start it. macOS stops it the first time, because it was
+not checked by Apple. Open System Settings, Privacy & Security, scroll down and click Open Anyway.
+The app then offers to load the original game, or takes the files from one you have.
+The textures: in the Finder choose Go, Go to Folder, enter
+   ~/Library/Application Support/Enemy Territory Reborn/etmain
+and put hd_4x.pk3 there.
+
+
+PLAY
+
+- If macOS asks whether the app may find devices in your network, allow it, or servers at home cannot be reached.
+- Picture and mouse: in the game's OPTIONS, and in the bar at the top of the screen (Picture, Mouse).
+  In full screen hold Command in one of the game's menus and move the pointer to the upper edge.
+- Show FPS (OPTIONS, SYSTEM, GRAPHICS, or Picture in the bar at the top) shows the frames of the last second and the
+  longest time between two of them. When that second number stays small, the game runs smoothly.
+- You need not set anything for your screen, whether it shows 60, 100, 144 or 240 pictures a second: the game asks for
+  that, also when you move it to another screen, and makes a fitting number of frames. On a Mac that cannot keep up it
+  makes fewer by itself. Fit FPS To Screen, in the same two places, turns this off.
+- Least Delay, there too, shows each picture at once. The game then answers a little sooner, but the picture can tear.
+- The mouse turns you the same way as on Windows, without the acceleration of macOS. If you want that, choose
+  Mouse, With the Acceleration of macOS.
+- If the picture is slow, choose a lower resolution in OPTIONS, or Picture, Original Textures.
+  With less than 16 GB of memory the upscaled textures can be too much.
+
+
+REMOVE
+
+Move the app to the Trash, and for the settings the folder
+   ~/Library/Application Support/Enemy Territory Reborn
+
+
+SOURCE AND LICENCES
+
+The game is ET: Legacy (www.etlegacy.com) with our changes, under the GNU GPL 3. The changes are in the folder files;
+install.command says which version of the source they belong to, and with --build it builds the same app from it on
+your Mac. MoltenVK, which draws the picture with Apple's Metal, is under the Apache License 2.0. Both licences are
+inside the app. There are no files of the original Wolfenstein: Enemy Territory in this package.

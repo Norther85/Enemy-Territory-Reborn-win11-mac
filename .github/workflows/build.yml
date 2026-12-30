@@ -1,0 +1,108 @@
+# Builds everything from source: the Windows game, the Mac game, the server's images. A tag (the version's last part, as "r5")
+# also makes a release and gives the images out on ghcr.io. No game files, textures or bots are in any of it.
+# With the secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN the images go to Docker Hub too.
+name: Build
+on:
+  push:
+    branches: [main]
+    tags: ['r*']
+    paths-ignore: ['**.md', 'docs/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        shell: cmd
+        run: call .\install.cmd -BuildOnly -Yes
+      - if: failure()
+        shell: pwsh
+        run: Get-Content work\build.log -Tail 80
+      - uses: actions/upload-artifact@v7
+        with: { name: windows-game, path: work/win/package, if-no-files-found: error, retention-days: 5 }
+      - uses: actions/upload-artifact@v7
+        with: { name: windows-parts, path: 'server/parts/*.dll', if-no-files-found: error, retention-days: 5 }
+
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: ./tools/make_mac_installer.sh
+      - uses: actions/upload-artifact@v7
+        with: { name: mac-zip, path: 'work/dist/*-mac.zip', if-no-files-found: error, retention-days: 5 }
+      - uses: actions/upload-artifact@v7
+        with: { name: mac-parts, path: 'server/parts/*_mac', if-no-files-found: error, retention-days: 5 }
+
+  server:
+    needs: [windows, mac]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write   # the release
+      packages: write   # the images
+    env:
+      TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { pattern: '*-parts', path: server/parts, merge-multiple: true }
+      - uses: actions/download-artifact@v8
+        with: { name: windows-game, path: work/win/package }
+      - uses: actions/download-artifact@v8
+        with: { name: mac-zip, path: work/dist }
+      - name: The tag fits the version
+        if: env.TAG != ''
+        run: grep -q "$TAG\$" VERSION
+      - name: Source
+        run: ./tools/get_source.sh
+      - name: Images
+        run: |
+          docker build -f server/Dockerfile --target game -t et-reborn-game .
+          docker build -f server/Dockerfile --target web -t et-reborn-web .
+          docker build -t et-reborn-panel server/panel
+      - name: Windows package
+        run: |
+          python3 tools/pack_windows.py --game work/win/package
+          unzip -l work/legacy_*.pk3 | grep -E ' (cgame|ui)[._][^/]*$' | tee parts.txt
+          test "$(wc -l < parts.txt)" = 6
+      - name: Nothing in it that is not ours to give away
+        run: |
+          mkdir look && for z in work/dist/*.zip; do unzip -q "$z" -d look; done
+          ! find look \( -name 'pak?.pk3' -o -name 'hd_*' -o -name '*.roq' -o -name '.env' -o -iname '*omnibot*' \) | grep .
+          ! docker run --rm --entrypoint sh et-reborn-game -c 'find /et -type f \( -name "pak?.pk3" -o -iname "*omnibot_et*" -o -name "*.way" \)' | grep .
+          cd work/dist && sha256sum *.zip | tee SHA256SUMS.txt
+      - uses: actions/upload-artifact@v7
+        with: { name: packages, path: work/dist, retention-days: 14 }
+      - name: Give out the images
+        if: env.TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HUB_USER: ${{ secrets.DOCKERHUB_USERNAME }}
+          HUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          to="ghcr.io/$(echo "$GITHUB_REPOSITORY_OWNER" | tr A-Z a-z)"
+          if [ -n "$HUB_USER" ] && [ -n "$HUB_TOKEN" ]; then
+            echo "$HUB_TOKEN" | docker login -u "$HUB_USER" --password-stdin
+            to="$to $HUB_USER"
+          fi
+          for t in $to; do for i in game web panel; do for v in "$TAG" latest; do
+            docker tag et-reborn-$i "$t/et-reborn-$i:$v" && docker push -q "$t/et-reborn-$i:$v"
+          done; done; done
+      - name: Release
+        if: env.TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" --title "Enemy Territory Reborn $TAG" --notes-file .github/release.md \
+            work/dist/*-windows.zip work/dist/*-mac.zip work/dist/SHA256SUMS.txt server/portainer.yaml server/nginx-panel.conf.example

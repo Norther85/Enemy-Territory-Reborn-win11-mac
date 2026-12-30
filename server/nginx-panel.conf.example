@@ -1,0 +1,32 @@
+# The control panel behind nginx with HTTPS. Copy to /etc/nginx/sites-available/, change what is marked, link it into
+# sites-enabled, then: nginx -t && systemctl reload nginx
+# The game (UDP 27960) and the map downloads (TCP 27980) do not go through here.
+server {
+    listen 80;
+    server_name et.example.com;                                      # change
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    server_name et.example.com;                                      # change
+    ssl_certificate     /etc/letsencrypt/live/example.com/fullchain.pem;   # change
+    ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;     # change
+
+    # Who may open it at all; the panel asks for its password after that.
+    allow 203.0.113.5;                                               # change: your address at home
+    allow 10.8.0.0/24;                                               # change or delete: your VPN
+    deny all;
+
+    client_max_body_size 1g;                                         # maps are uploaded here
+
+    location / {
+        proxy_pass http://127.0.0.1:27990;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_request_buffering off;
+        proxy_read_timeout 600;
+        proxy_send_timeout 600;
+    }
+}

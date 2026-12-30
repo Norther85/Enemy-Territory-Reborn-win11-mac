@@ -1,0 +1,26 @@
+ENEMY TERRITORY REBORN FOR WINDOWS
+
+You need Windows 10 or 11, 64-bit, and your own Wolfenstein: Enemy Territory. It is free on Steam: install it there first.
+
+INSTALL
+1. Unpack the whole zip.
+2. If you have the upscaled textures, put hd_4x.pk3 into this folder, next to install.cmd (or leave it in Downloads).
+3. Double-click install.cmd. If Windows warns, choose More info, Run anyway: the program is not signed.
+It finds your Enemy Territory, copies pak0.pk3, pak1.pk3 and pak2.pk3 from it, and puts a shortcut on the desktop.
+Your old game stays as it is.
+
+The game goes to Games\Enemy Territory Reborn in your user folder. To add the textures later, do the same again,
+or copy hd_4x.pk3 into the folder etmain there.
+
+PLAY
+Start "Enemy Territory Reborn" on the desktop. To join a server, open the console with the key left of the 1 and type
+   /connect ADDRESS:27960
+Frames a second: OPTIONS, SYSTEM, GRAPHICS: Max FPS and Show FPS. 250 or more is smooth on most screens.
+If the graphics card runs short of memory, turn the textures off in OPTIONS, SYSTEM, ADVANCED GRAPHICS.
+
+REMOVE
+Delete the game's folder and the shortcut.
+
+SOURCE AND LICENCE
+The game is ET: Legacy (www.etlegacy.com) with our changes, under the GNU GPL 3. The changes are in the folder source.
+There are no files of the original game in this package.

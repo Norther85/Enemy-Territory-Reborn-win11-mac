@@ -1,0 +1,16 @@
+# Game files are never committed: they belong to the player's own copy.
+*.pk3
+*.zip
+work/
+mods/
+server/gamefiles/*
+!server/gamefiles/README.md
+server/maps/*
+!server/maps/README.md
+server/.env
+server/parts/*
+!server/parts/README.md
+# ET: Legacy's source has a repository of its own (see README.md).
+etlegacy/
+# The bots, fetched by tools/get_bots.py: they name no licence.
+bots/

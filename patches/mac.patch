@@ -1,0 +1,1309 @@
+diff --git a/cmake/ETLBuildClient.cmake b/cmake/ETLBuildClient.cmake
+index 407d4ec7e439fe302516e0184f7b8610a8c70a73..b1201e48fc51c8b9b1772abb64571ed6cb252d84 100644
+--- a/cmake/ETLBuildClient.cmake
++++ b/cmake/ETLBuildClient.cmake
+@@ -9,13 +9,13 @@ if(WIN32)
+ elseif(APPLE)
+ 	# These are vars used in the misc/Info.plist template file
+ 	# See set_target_properties( ... MACOSX_BUNDLE_INFO_PLIST ...)
+-	set(MACOSX_BUNDLE_INFO_STRING            "ET: Legacy")
++	set(MACOSX_BUNDLE_INFO_STRING            "Enemy Territory Reborn, made from ET: Legacy")
+ 	set(MACOSX_BUNDLE_ICON_FILE              "etl.icns")
+-	set(MACOSX_BUNDLE_GUI_IDENTIFIER         "com.etlegacy.etl")
++	set(MACOSX_BUNDLE_GUI_IDENTIFIER         "org.et-reborn.game")
+ 	set(MACOSX_BUNDLE_LONG_VERSION_STRING    "${ETL_CMAKE_VERSION}")
+-	set(MACOSX_BUNDLE_BUNDLE_NAME            "ET Legacy")
++	set(MACOSX_BUNDLE_BUNDLE_NAME            "Enemy Territory Reborn")
+ 	set(MACOSX_BUNDLE_SHORT_VERSION_STRING   "${ETL_CMAKE_VERSION_SHORT}")
+-	set(MACOSX_BUNDLE_COPYRIGHT              "etlegacy.com")
++	set(MACOSX_BUNDLE_COPYRIGHT              "GPL-3.0. ET: Legacy, etlegacy.com")
+ 
+ 	# Specify files to be copied into the .app's Resources folder
+ 	set(RESOURCES_DIR "${CMAKE_SOURCE_DIR}/misc")
+@@ -28,7 +28,7 @@ elseif(APPLE)
+ 	# Create the .app bundle
+ 	add_executable(etl MACOSX_BUNDLE ${COMMON_SRC} ${CLIENT_SRC} ${PLATFORM_SRC} ${PLATFORM_CLIENT_SRC} ${MACOSX_RESOURCES})
+ 	set_target_properties(etl PROPERTIES
+-			OUTPUT_NAME "ET Legacy"
++			OUTPUT_NAME "Enemy Territory Reborn"
+ 			XCODE_ATTRIBUTE_ENABLE_HARDENED_RUNTIME TRUE
+ 			XCODE_ATTRIBUTE_EXECUTABLE_NAME "etl"
+ 			MACOSX_BUNDLE_EXECUTABLE_NAME "etl"
+diff --git a/cmake/ETLBuildRenderer.cmake b/cmake/ETLBuildRenderer.cmake
+index 34612d1ccc73b9582521aa4d15ea4d2ab74d10e2..99adee08ecfaff5592088635229f27be028b200e 100644
+--- a/cmake/ETLBuildRenderer.cmake
++++ b/cmake/ETLBuildRenderer.cmake
+@@ -42,6 +42,10 @@ if(RENDERERS_BUILDING)
+ 
+ 	# Set the default renderer name for the client code
+ 	list(GET RENDERERS_BUILDING 0 RENDERER_NAME)
++	if(APPLE AND "vulkan" IN_LIST RENDERERS_BUILDING)
++		# Metal, by way of MoltenVK: Apple has given up OpenGL
++		set(RENDERER_NAME "vulkan")
++	endif()
+ 	target_compile_definitions(client_libraries INTERFACE DEFAULT_RENDERER_NAME="${RENDERER_NAME}")
+ else()
+ 	message(FATAL_ERROR "No renderers selected to build")
+diff --git a/misc/Info.plist b/misc/Info.plist
+index 5c484285c90f45ef5d012d4483fd0a043e6a6f44..4c3d6f38590e18920fa5b529e7324e0b4b059dcd 100644
+--- a/misc/Info.plist
++++ b/misc/Info.plist
+@@ -5,7 +5,7 @@
+ 	<key>CFBundleDevelopmentRegion</key>
+ 	<string>English</string>
+ 	<key>CFBundleDisplayName</key>
+-	<string>ET: Legacy</string>
++	<string>Enemy Territory Reborn</string>
+ 	<key>CFBundleExecutable</key>
+ 	<string>${MACOSX_BUNDLE_EXECUTABLE_NAME}</string>
+ 	<key>CFBundleGetInfoString</key>
+@@ -66,9 +66,17 @@
+ 	<string>1</string>
+ 	<key>LSApplicationCategoryType</key>
+ 	<string>public.app-category.action-games</string>
++	<key>LSAppNapIsDisabled</key>
++	<true/>
++	<key>LSMinimumSystemVersion</key>
++	<string>${CMAKE_OSX_DEPLOYMENT_TARGET}</string>
+ 	<key>LSSupportsGameMode</key>
+ 	<true/>
++	<key>NSHighResolutionCapable</key>
++	<true/>
+ 	<key>NSHumanReadableCopyright</key>
+ 	<string>${MACOSX_BUNDLE_COPYRIGHT}</string>
++	<key>NSLocalNetworkUsageDescription</key>
++	<string>The game joins servers in your own network, and shows them in its list.</string>
+ </dict>
+ </plist>
+diff --git a/src/client/cl_input.c b/src/client/cl_input.c
+index 6651a0127ade80a8e85041a0973f75ae8c54687f..0a71129c37f1e465548e6510da806064895e8e3c 100644
+--- a/src/client/cl_input.c
++++ b/src/client/cl_input.c
+@@ -828,8 +828,19 @@ static ID_INLINE void CL_MouseEventScale(int dx, int dy, float *mdx, float *mdy)
+ 		ratio = cls.glconfig.windowAspect * RPRATIO43;
+ 	}
+ 
++#ifdef __APPLE__
++	{
++		int width, height;
++
++		// not in pixels, or the pointer would be half as fast on a Retina screen
++		GLimp_WindowPoints(&width, &height);
++		mouseBuffer[0] += (float) dx * (SCREEN_WIDTH_F / (float) width) * ratio;
++		mouseBuffer[1] += (float) dy * (SCREEN_HEIGHT_F / (float) height) * ratio;
++	}
++#else
+ 	mouseBuffer[0] += (float) dx * (SCREEN_WIDTH_F / (float) cls.glconfig.windowWidth) * ratio;
+ 	mouseBuffer[1] += (float) dy * (SCREEN_HEIGHT_F / (float) cls.glconfig.windowHeight) * ratio;
++#endif
+ 	mouseBuffer[0]  = modff(mouseBuffer[0], mdx);
+ 	mouseBuffer[1]  = modff(mouseBuffer[1], mdy);
+ }
+diff --git a/src/client/cl_main.c b/src/client/cl_main.c
+index a3d3ce9ea6cd0ba683987525242e7e2e8f1957b2..8cfcada9887ab94f42e4e954a884831b66353877 100644
+--- a/src/client/cl_main.c
++++ b/src/client/cl_main.c
+@@ -3065,6 +3065,15 @@ void CL_InitRef(void)
+ 		rendererLib = Sys_LoadDll(dllName, qfalse);
+ 	}
+ 
++#ifdef __APPLE__
++	if (!rendererLib)
++	{
++		// better OpenGL than no game
++		Cvar_Set("cl_renderer", "opengl1");
++		rendererLib = Sys_LoadDll("librenderer_opengl1" DLL_EXT, qfalse);
++	}
++#endif
++
+ 	if (!rendererLib)
+ 	{
+ 		Com_Printf("failed:\n\"%s\"\n", Sys_LibraryError());
+@@ -3110,6 +3119,10 @@ void CL_InitRef(void)
+ 	ri.FS_ReadFile     = FS_ReadFile;
+ 	ri.FS_FreeFile     = FS_FreeFile;
+ 	ri.FS_ReadHdFile   = FS_ReadHdFile;
++#ifdef __APPLE__
++	ri.Sys_VariableRefresh = OSX_VariableRefresh;
++	ri.Com_FrameInterval   = Com_FrameInterval;
++#endif
+ 	ri.FS_WriteFile    = FS_WriteFile;
+ 	ri.FS_FreeFileList = FS_FreeFileList;
+ 	ri.FS_ListFiles    = FS_ListFiles;
+diff --git a/src/client/client.h b/src/client/client.h
+index bbc641364e210524dd80adf8b75b71f0595c4f33..8eb2da0c20ae72a656bcd75880e5b67140563451 100644
+--- a/src/client/client.h
++++ b/src/client/client.h
+@@ -591,6 +591,10 @@ enum cgameFlagsMaskEnum
+ void CL_ClearKeys(void);
+ 
+ void CL_InitInput(void);
++#ifdef __APPLE__
++void GLimp_WindowPoints(int *width, int *height); // sdl_glimp.c
++qboolean OSX_VariableRefresh(void);               // sys_osx.m
++#endif
+ void CL_SendCmd(void);
+ void CL_ClearState(void);
+ void CL_ReadPackets(void);
+diff --git a/src/qcommon/common.c b/src/qcommon/common.c
+index 8f56481cb71718b016ab2bbd8269b76d387bcd51..a5f309041b6b26de32abb60413c3f37ea350fcbf 100644
+--- a/src/qcommon/common.c
++++ b/src/qcommon/common.c
+@@ -3533,6 +3533,18 @@ int64_t Com_TimeVal(int64_t minUsec)
+ 	return timeVal;
+ }
+ 
++#ifdef __APPLE__
++static int com_frameInterval;
++
++/**
++ * @brief The time from this frame to the next in microseconds, see VK_FitFrames(). For one frame only.
++ */
++void Com_FrameInterval(int usec)
++{
++	com_frameInterval = usec;
++}
++#endif
++
+ /**
+  * @brief Com_Frame
+  */
+@@ -3625,6 +3637,15 @@ void Com_Frame(void)
+ 				minUsec = 1000;
+ 			}
+ 
++#ifdef __APPLE__
++			// the time that fits the screen, if the renderer has one for this frame
++			if (minUsec == 0)
++			{
++				minUsec = com_frameInterval;
++			}
++			com_frameInterval = 0;
++#endif
++
+ 			// fallback to com_maxfps
+ 			if (minUsec == 0)
+ 			{
+diff --git a/src/qcommon/qcommon.h b/src/qcommon/qcommon.h
+index f5d4f34847eca742ed15dcb51155b0ee16924d77..0356387279d8c8e61081cedd01487e3c9dab317d 100644
+--- a/src/qcommon/qcommon.h
++++ b/src/qcommon/qcommon.h
+@@ -1229,6 +1229,9 @@ void Com_TouchMemory(void);
+ void Com_Init(char *commandLine);
+ char *Com_GetCommandLine(void);
+ void Com_Frame(void);
++#ifdef __APPLE__
++void Com_FrameInterval(int usec);
++#endif
+ void Com_CheckDefaultProfileDatExists(void);
+ void Com_Shutdown(qboolean badProfile);
+ 
+diff --git a/src/renderer/tr_cvars.c b/src/renderer/tr_cvars.c
+index adc3e3d16974b8e9aa2d46269c4d75543d89ba37..3652a44de04c395447d6363ad517554a1b8fbcf8 100644
+--- a/src/renderer/tr_cvars.c
++++ b/src/renderer/tr_cvars.c
+@@ -177,10 +177,10 @@ void R_Register(void)
+ 	r_extMultitexture       = ri.Cvar_Get("r_ext_multitexture", "1", CVAR_ARCHIVE_ND | CVAR_LATCH | CVAR_UNSAFE);
+ 	r_extTextureEnvAdd      = ri.Cvar_Get("r_ext_texture_env_add", "1", CVAR_ARCHIVE_ND | CVAR_LATCH);
+ 
+-	r_extTextureFilterAnisotropic = ri.Cvar_Get("r_ext_texture_filter_anisotropic", "0", CVAR_ARCHIVE_ND | CVAR_LATCH | CVAR_UNSAFE);
++	r_extTextureFilterAnisotropic = ri.Cvar_Get("r_ext_texture_filter_anisotropic", R_DEFAULT_ANISOTROPIC, CVAR_ARCHIVE_ND | CVAR_LATCH | CVAR_UNSAFE);
+ 	r_extMaxAnisotropy            = ri.Cvar_Get("r_ext_max_anisotropy", "2", CVAR_ARCHIVE_ND | CVAR_LATCH);
+ 
+-	r_picMip = ri.Cvar_Get("r_picmip", "1", CVAR_ARCHIVE | CVAR_LATCH);          // mod for DM and DK for id build.  was "1" - pushed back to 1
++	r_picMip = ri.Cvar_Get("r_picmip", R_DEFAULT_PICMIP, CVAR_ARCHIVE | CVAR_LATCH);          // mod for DM and DK for id build.  was "1" - pushed back to 1
+ 	ri.Cvar_CheckRange(r_picMip, 0, 3, qtrue);
+ 	r_roundImagesDown = ri.Cvar_Get("r_roundImagesDown", "1", CVAR_ARCHIVE_ND | CVAR_LATCH);
+ 
+@@ -219,7 +219,7 @@ void R_Register(void)
+ 	r_drawSun      = ri.Cvar_Get("r_drawSun", "1", CVAR_ARCHIVE_ND);
+ 	r_dynamicLight = ri.Cvar_Get("r_dynamiclight", "1", CVAR_ARCHIVE);
+ 	r_finish       = ri.Cvar_Get("r_finish", "0", CVAR_ARCHIVE_ND);
+-	r_textureMode  = ri.Cvar_Get("r_textureMode", "GL_LINEAR_MIPMAP_NEAREST", CVAR_ARCHIVE);
++	r_textureMode  = ri.Cvar_Get("r_textureMode", R_DEFAULT_TEXTUREMODE, CVAR_ARCHIVE);
+ 	r_gamma        = ri.Cvar_Get("r_gamma", "1.3", CVAR_ARCHIVE_ND);
+ 
+ 	r_facePlaneCull = ri.Cvar_Get("r_facePlaneCull", "1", CVAR_ARCHIVE_ND);
+diff --git a/src/renderer_vk/tr_cvars.c b/src/renderer_vk/tr_cvars.c
+index 129a3f6e0c688b2b679346a26911777baf49819f..961d4fd2050d88a1fa68e3a353988c584bb8c898 100644
+--- a/src/renderer_vk/tr_cvars.c
++++ b/src/renderer_vk/tr_cvars.c
+@@ -166,6 +166,11 @@ cvar_t *r_vkPipelineCache;
+ #ifdef _WIN32
+ cvar_t *r_vkFullscreenExclusive;
+ #endif
++#ifdef __APPLE__
++cvar_t *r_fitRefresh;
++cvar_t *r_vkTearing;
++cvar_t *r_maxfps;
++#endif
+ cvar_t *r_softParticles;
+ 
+ /**
+@@ -185,9 +190,9 @@ void R_Register(void)
+ 	r_extMultitexture       = ri.Cvar_Get("r_ext_multitexture", "1", CVAR_ARCHIVE_ND | CVAR_LATCH | CVAR_UNSAFE);
+ 	r_extTextureEnvAdd      = ri.Cvar_Get("r_ext_texture_env_add", "1", CVAR_ARCHIVE_ND | CVAR_LATCH);
+ 
+-	r_extTextureFilterAnisotropic = ri.Cvar_Get("r_ext_texture_filter_anisotropic", "0", CVAR_ARCHIVE_ND | CVAR_LATCH | CVAR_UNSAFE);
++	r_extTextureFilterAnisotropic = ri.Cvar_Get("r_ext_texture_filter_anisotropic", R_DEFAULT_ANISOTROPIC, CVAR_ARCHIVE_ND | CVAR_LATCH | CVAR_UNSAFE);
+ 
+-	r_picMip = ri.Cvar_Get("r_picmip", "1", CVAR_ARCHIVE | CVAR_LATCH);          // mod for DM and DK for id build.  was "1" - pushed back to 1
++	r_picMip = ri.Cvar_Get("r_picmip", R_DEFAULT_PICMIP, CVAR_ARCHIVE | CVAR_LATCH);          // mod for DM and DK for id build.  was "1" - pushed back to 1
+ 	ri.Cvar_CheckRange(r_picMip, 0, 3, qtrue);
+ 	r_roundImagesDown = ri.Cvar_Get("r_roundImagesDown", "1", CVAR_ARCHIVE_ND | CVAR_LATCH);
+ 
+@@ -224,7 +229,7 @@ void R_Register(void)
+ 	r_drawSun      = ri.Cvar_Get("r_drawSun", "1", CVAR_ARCHIVE_ND);
+ 	r_dynamicLight = ri.Cvar_Get("r_dynamiclight", "1", CVAR_ARCHIVE);
+ 	r_finish       = ri.Cvar_Get("r_finish", "0", CVAR_ARCHIVE_ND);
+-	r_textureMode  = ri.Cvar_Get("r_textureMode", "GL_LINEAR_MIPMAP_NEAREST", CVAR_ARCHIVE);
++	r_textureMode  = ri.Cvar_Get("r_textureMode", R_DEFAULT_TEXTUREMODE, CVAR_ARCHIVE);
+ 	r_gamma        = ri.Cvar_Get("r_gamma", "1.3", CVAR_ARCHIVE_ND);
+ 
+ 	r_facePlaneCull = ri.Cvar_Get("r_facePlaneCull", "1", CVAR_ARCHIVE_ND);
+@@ -381,6 +386,13 @@ void R_Register(void)
+ 	// (VK_EXT_full_screen_exclusive; read at vid_restart)
+ 	r_vkFullscreenExclusive = ri.Cvar_Get("r_vkFullscreenExclusive", "0", CVAR_ARCHIVE_ND | CVAR_LATCH);
+ #endif
++#ifdef __APPLE__
++	r_fitRefresh = ri.Cvar_Get("r_fitRefresh", "1", CVAR_ARCHIVE);
++	ri.Cvar_SetDescription(r_fitRefresh, "The frame limit follows the refresh rate of the screen, for even movement; 0: exactly com_maxfps");
++	r_vkTearing = ri.Cvar_Get("r_vkTearing", "0", CVAR_ARCHIVE);
++	ri.Cvar_SetDescription(r_vkTearing, "Show a picture at once, even in the middle of a refresh: the least delay, but the picture can tear");
++	r_maxfps = ri.Cvar_Get("com_maxfps", "125", CVAR_ARCHIVE);
++#endif
+ 
+ 	// make sure all the commands added here are also
+ 	// removed in R_Shutdown
+diff --git a/src/renderer_vk/tr_cvars.h b/src/renderer_vk/tr_cvars.h
+index 776937d00e794eb2626e84a659fdcd69cc47a1df..3644afd8c2a6d1e56c48abeb37c7c689cc2146b9 100644
+--- a/src/renderer_vk/tr_cvars.h
++++ b/src/renderer_vk/tr_cvars.h
+@@ -84,6 +84,11 @@ extern cvar_t *r_vkPipelineCache;
+ #ifdef _WIN32
+ extern cvar_t *r_vkFullscreenExclusive;
+ #endif
++#ifdef __APPLE__
++extern cvar_t *r_fitRefresh;
++extern cvar_t *r_vkTearing;
++extern cvar_t *r_maxfps;
++#endif
+ extern cvar_t *r_softParticles;
+ 
+ extern cvar_t *r_screenshotFormat;
+diff --git a/src/renderer_vk/vulkan/vk.c b/src/renderer_vk/vulkan/vk.c
+index b809611713b3977fd4e95f91d3c331d62e1fb42d..7071844e406a620619be57695dadcc0343451b1c 100644
+--- a/src/renderer_vk/vulkan/vk.c
++++ b/src/renderer_vk/vulkan/vk.c
+@@ -74,8 +74,8 @@
+ #define VK_PRESENT_LOCK_SEEK       0.05 // later per present until the first late landing
+ #define VK_PRESENT_LOCK_GUARD      2.0  // earlier after the first late landing
+ #define VK_PRESENT_LOCK_BACKOFF    1.0  // earlier after later ones, at most once per
+-#define VK_PRESENT_LOCK_BACKOFF_MS 5000.0 // this time
+-#define VK_PRESENT_LOCK_RESEEK     10   // late landings in that time that move the margin
++#define VK_PRESENT_LOCK_BACKOFF_MS 1500.0 // this time (Reborn: was 5000, and 10 late ones: seconds of stutter in a fight)
++#define VK_PRESENT_LOCK_RESEEK     4    // late landings in that time that move the margin
+ #define VK_PRESENT_LOCK_ACCEPT     3    // skipped refreshes in a row that didn't help
+ 
+ // GPU world culling: world views per frame that can be culled on the GPU
+@@ -253,6 +253,7 @@ typedef struct
+ 
+ 	qboolean lock;                                         // one present per refresh
+ 	qboolean byClock;                                      // IMMEDIATE, paced by the clock (fast displays)
++	qboolean variable;                                     // Reborn: the display changes its refresh rate by itself
+ 	double lastRead;                                       // when the display's refresh was last read
+ 	double lastPresentTime;
+ 	double refresh;                                        // measured refresh period
+@@ -272,9 +273,28 @@ typedef struct
+ 	double latency;                                        // lowest deadline-to-landing time seen, 0 = unknown
+ 	int late;                                              // skipped refreshes in a row
+ 	int lateCount;                                         // late landings since lastBackoff
++	qboolean wider;                                        // Reborn: the margin was moved after the search
++	double least;                                          // the lowest latency ever seen here
++	double nextTry;                                        // when to see whether both can be had as before
++	double tryWait;
+ 	qboolean seeking;
+ } vkPresentPacing_t;
+ 
++// Reborn: the game's frame limit in step with the display, see VK_FitFrames(). Outlives a swapchain.
++typedef struct
++{
++	int limit;                                             // com_maxfps and the refresh rate this was worked out for
++	double refresh;
++	int frames;                                            // frames per refresh, or
++	int refreshes;                                         // refreshes per frame
++	qboolean fewer;                                        // than the limit asks for, as this Mac is too slow for that
++	double slowSince;                                      // when frames began to come later than they should
++	int slowFrames;                                        // and how many did: loading a map makes only few
++	double retry;                                          // when to try the full number again, or when that was tried
++	double wait;                                           // how long until then
++	double rest;                                           // the part of a microsecond that a frame could not have
++} vkFitFrames_t;
++
+ typedef struct
+ {
+ 	VkInstance instance;
+@@ -713,6 +733,7 @@ typedef struct
+ 	qboolean initialized;
+ 	uint32_t currentImageIndex;
+ 	vkPresentPacing_t pacing;
++	vkFitFrames_t fit;
+ } vkContext_t;
+ 
+ static vkContext_t vk;
+@@ -1907,6 +1928,7 @@ static void VK_PresentLockReset(void)
+ 	vk.pacing.frameTime      = 2.0;
+ 	vk.pacing.skip           = VK_PRESENT_LOCK_SKIP;
+ 	vk.pacing.seeking        = qtrue;
++	vk.pacing.tryWait        = 4000.0;
+ }
+ #endif
+ 
+@@ -1926,6 +1948,9 @@ static void VK_PresentLockReadRefresh(void)
+ 		return;
+ 	}
+ 	nominal = duration.refreshDuration / 1000000.0;
++#ifdef __APPLE__
++	vk.pacing.variable = ri.Sys_VariableRefresh();
++#endif
+ 	if (fabs(nominal - vk.pacing.nominalRefresh) > vk.pacing.nominalRefresh * 0.01)
+ 	{
+ 		Ren_Developer("Vulkan: present pacing: refresh %.1f Hz\n", 1000.0 / nominal);
+@@ -1943,7 +1968,15 @@ static void VK_PresentLockReadRefresh(void)
+  */
+ static qboolean VK_PresentWantsClock(void)
+ {
+-	return (1000.0 / vk.pacing.nominalRefresh > VK_PRESENT_CLOCK_MIN_HZ) ? qtrue : qfalse;
++	// Reborn: that is so only for a display that changes its rate by itself. One that keeps to 100 or 144 Hz lands every
++	// present; by the clock its pictures changed in the middle of a refresh, and some refreshes got no new one.
++#ifdef __APPLE__
++	if (r_vkTearing->integer)
++	{
++		return qtrue;
++	}
++#endif
++	return (vk.pacing.variable && 1000.0 / vk.pacing.nominalRefresh > VK_PRESENT_CLOCK_MIN_HZ) ? qtrue : qfalse;
+ }
+ 
+ /**
+@@ -7171,6 +7204,154 @@ static double VK_PresentClock(void)
+ #endif
+ }
+ 
++#ifdef __APPLE__
++/**
++ * @brief Reborn: how many frames per refresh, or refreshes per frame, come next to the player's frame limit.
++ *
++ * "High" (125, the usual one) and more is there for a good picture: up to the next whole multiple of the refresh rate,
++ * where a tenth less is near enough. That is 120 on 60 Hz, 200 on 100 Hz, 120 on 120 Hz, 144 on 144 Hz, 240 on 240 Hz.
++ * "Medium" and "Low" are there to spare the Mac: the nearest multiple or whole fraction, 76 is 60 on 60 Hz and 72 on 144 Hz.
++ */
++static void VK_FitLimit(int limit, double refreshRate, int *frames, int *refreshes)
++{
++	double wanted = limit / refreshRate;
++
++	*frames = *refreshes = 1;
++	if (limit >= 100)
++	{
++		*frames = MAX((int)ceil(wanted * 0.9 - 0.001), 1);
++		while (*frames > 1 && *frames * refreshRate > 501.0) // com_maxfps ends there, too
++		{
++			(*frames)--;
++		}
++	}
++	else if (wanted >= 1.0)
++	{
++		*frames = (int)wanted;
++		if (wanted * wanted > *frames * (*frames + 1.0))
++		{
++			(*frames)++;
++		}
++	}
++	else
++	{
++		wanted     = 1.0 / wanted;
++		*refreshes = (int)wanted;
++		if (wanted * wanted > *refreshes * (*refreshes + 1.0))
++		{
++			(*refreshes)++;
++		}
++	}
++}
++
++/**
++ * @brief Reborn: tells the game when to begin its next frame, so that its frames fit the display.
++ *
++ * A frame limit that is no whole multiple of the refresh rate makes uneven steps, however evenly the frames come: with 125 a
++ * second on a 100 Hz display every fourth picture shows twice the time of the others. And with the right number they still
++ * have to be done at the right moment, or now this and now that one is the last before a refresh. So their number follows
++ * the display's rate and their beginning follows its refreshes.
++ */
++static void VK_FitFrames(double now)
++{
++	double   refresh, interval, usec;
++	int      limit = r_maxfps->integer;
++	qboolean away  = ri.Cvar_VariableIntegerValue("com_unfocused") || ri.Cvar_VariableIntegerValue("com_minimized"); // has limits of its own
++
++	if (!r_fitRefresh->integer || limit <= 0 || !vk.pacing.getRefreshCycleDuration)
++	{
++		return;
++	}
++
++	if (!vk.pacing.lock && now - vk.pacing.lastRead > 2000.0) // else VK_PresentLockUpdate() does it
++	{
++		vk.pacing.lastRead = now;
++		VK_PresentLockReadRefresh();
++	}
++	refresh = vk.pacing.nominalRefresh;
++	if (refresh <= 0)
++	{
++		return;
++	}
++
++	if (vk.fit.limit != limit || fabs(vk.fit.refresh - refresh) > refresh * 0.01)
++	{
++		Com_Memset(&vk.fit, 0, sizeof(vk.fit));
++		vk.fit.limit   = limit;
++		vk.fit.refresh = refresh;
++		VK_FitLimit(limit, 1000.0 / refresh, &vk.fit.frames, &vk.fit.refreshes);
++		Ren_Developer("Vulkan: frame limit %i on %.1f Hz%s: %.1f\n", limit, 1000.0 / refresh, vk.pacing.variable ? ", variable" : "",
++		              1000.0 / refresh * vk.fit.frames / vk.fit.refreshes);
++	}
++
++	if (!vk.pacing.lock)
++	{
++		// real vsync does the waiting, the limit only has to be out of its way
++		if (vk.fit.refreshes == 1)
++		{
++			ri.Com_FrameInterval((int)(refresh * 500.0));
++		}
++		return;
++	}
++
++	// A Mac that can't draw them all in time makes uneven steps again. Then fewer, but even ones: down to one per refresh, on a
++	// fast display to one for two or more, but no less than 60 a second. After a while it tries with all of them again.
++	refresh  = vk.pacing.refresh;
++	interval = refresh * vk.fit.refreshes / vk.fit.frames;
++	if (away || vk.pacing.frameTime < interval * 1.07)
++	{
++		vk.fit.slowSince  = 0;
++		vk.fit.slowFrames = 0;
++	}
++	else if (vk.fit.slowSince == 0)
++	{
++		vk.fit.slowSince = now;
++	}
++	else if (++vk.fit.slowFrames > 40 && now - vk.fit.slowSince > 700.0 && (vk.fit.frames > 1 || refresh * (vk.fit.refreshes + 1) < 17.0))
++	{
++		if (vk.fit.frames > 1)
++		{
++			vk.fit.frames = MAX(MIN(vk.fit.frames - 1, (int)(refresh / vk.pacing.frameTime)), 1);
++		}
++		else
++		{
++			vk.fit.refreshes++;
++		}
++		if (!vk.fit.fewer)
++		{
++			// soon after a try: it is no use yet, so wait twice as long
++			vk.fit.wait  = (vk.fit.retry > 0 && now - vk.fit.retry < 10000.0) ? MIN(vk.fit.wait * 2.0, 60000.0) : 5000.0;
++			vk.fit.fewer = qtrue;
++		}
++		vk.fit.retry      = now + vk.fit.wait;
++		vk.fit.slowSince  = 0;
++		vk.fit.slowFrames = 0;
++		Ren_Developer("Vulkan: only %.1f frames a second, limit now %.1f\n", 1000.0 / vk.pacing.frameTime, 1000.0 / refresh * vk.fit.frames / vk.fit.refreshes);
++	}
++	if (vk.fit.fewer && now > vk.fit.retry)
++	{
++		VK_FitLimit(limit, 1000.0 / vk.fit.refresh, &vk.fit.frames, &vk.fit.refreshes);
++		vk.fit.fewer = qfalse;
++		vk.fit.retry = now;
++	}
++	interval = refresh * vk.fit.refreshes / vk.fit.frames;
++
++	// In step with the refreshes: the last frame before one should be done a little before the moment for its present. The
++	// frame after this one begins that much earlier or later, in small steps, as single frames are always off a bit.
++	usec = interval * 1000.0 + vk.fit.rest;
++	if (!vk.pacing.byClock && vk.pacing.vsync > 0)
++	{
++		double beat = MIN(interval, refresh);
++		double off  = now - (vk.pacing.vsync - vk.pacing.margin - MIN(beat * 0.4, 2.0));
++
++		off  -= floor(off / beat + 0.5) * beat;
++		usec -= off * 100.0; // a tenth of it
++	}
++	vk.fit.rest = usec - floor(usec);
++	ri.Com_FrameInterval((int)floor(usec));
++}
++#endif
++
+ /**
+  * @brief Whether VK_EndFrame() presents this frame.
+  *
+@@ -7200,6 +7381,9 @@ static qboolean VK_PresentDue(void)
+ 
+ 	if (!vk.pacing.lock)
+ 	{
++#ifdef __APPLE__
++		VK_FitFrames(VK_PresentClock());
++#endif
+ 		return qtrue;
+ 	}
+ 
+@@ -7209,14 +7393,22 @@ static qboolean VK_PresentDue(void)
+ 		vk.pacing.frameTime += (MIN(now - vk.pacing.prevFrame, 50.0) - vk.pacing.frameTime) * 0.05;
+ 	}
+ 	vk.pacing.prevFrame = now;
++#ifdef __APPLE__
++	VK_FitFrames(now);
++#endif
+ 
+ 	if (vk.pacing.byClock)
+ 	{
+-		if (now - vk.pacing.lastPresentTime < vk.pacing.refresh)
++		double due = vk.pacing.lastPresentTime + vk.pacing.refresh;
++
++		// Reborn: the frame that is nearest to its time, not the first one after it: with two or three frames per refresh a
++		// frame is always about there, and a hair decided between this one and the next. For the same reason the clock moves
++		// towards the frames a little.
++		if (now < due - vk.pacing.frameTime * 0.5)
+ 		{
+ 			return qfalse;
+ 		}
+-		vk.pacing.lastPresentTime += vk.pacing.refresh; // an even rate, unless far behind
++		vk.pacing.lastPresentTime = due + (now - due) * 0.1; // an even rate, unless far behind
+ 		if (now - vk.pacing.lastPresentTime > 50.0)
+ 		{
+ 			vk.pacing.lastPresentTime = now;
+@@ -7314,8 +7506,9 @@ static void VK_PresentLockUpdate(void)
+ 		// a stall (a map loading) says nothing about the margin
+ 		if (vk.pacing.vsync > 0 && landed - vk.pacing.vsync > vk.pacing.refresh * VK_PRESENT_LOCK_STALL)
+ 		{
+-			vk.pacing.skip   = VK_PRESENT_LOCK_SKIP;
+-			vk.pacing.anchor = 0;
++			vk.pacing.skip    = VK_PRESENT_LOCK_SKIP;
++			vk.pacing.anchor  = 0;
++			vk.pacing.tryWait = 4000.0;
+ 		}
+ 		vk.pacing.vsync = landed;
+ 
+@@ -7356,6 +7549,7 @@ static void VK_PresentLockUpdate(void)
+ 		{
+ 			double now = VK_PresentClock();
+ 
++			vk.pacing.nextTry = readTime + vk.pacing.tryWait;
+ 			VK_PresentLockSkip(MIN((int)floor((latency - vk.pacing.latency) / vk.pacing.refresh + 0.25), VK_PRESENT_LOCK_FLUSH));
+ 			if (++vk.pacing.late >= VK_PRESENT_LOCK_ACCEPT)
+ 			{
+@@ -7368,6 +7562,7 @@ static void VK_PresentLockUpdate(void)
+ 			if (vk.pacing.seeking || (now - vk.pacing.lastBackoff > VK_PRESENT_LOCK_BACKOFF_MS && vk.pacing.lateCount >= VK_PRESENT_LOCK_RESEEK))
+ 			{
+ 				vk.pacing.margin     += vk.pacing.seeking ? VK_PRESENT_LOCK_GUARD : VK_PRESENT_LOCK_BACKOFF;
++				vk.pacing.wider       = vk.pacing.seeking ? qfalse : qtrue;
+ 				vk.pacing.lastBackoff = now;
+ 				vk.pacing.lateCount   = 0;
+ 				vk.pacing.seeking     = qfalse;
+@@ -7381,6 +7576,33 @@ static void VK_PresentLockUpdate(void)
+ 		else
+ 		{
+ 			vk.pacing.late = 0;
++#ifdef __APPLE__
++			// Reborn: what a heavy moment leaves behind would stay for ever: a queue, that is a refresh more of delay, and a
++			// wider margin. So after a while without late landings it tries to do without them; each time later than the last.
++			if (vk.pacing.least == 0 || latency < vk.pacing.least)
++			{
++				vk.pacing.least = latency;
++			}
++			if (latency < vk.pacing.least + vk.pacing.refresh * 0.75 && !vk.pacing.wider)
++			{
++				vk.pacing.nextTry = readTime + vk.pacing.tryWait;
++			}
++			else if (readTime > vk.pacing.nextTry)
++			{
++				if (vk.pacing.wider)
++				{
++					vk.pacing.seeking = qtrue;
++					vk.pacing.wider   = qfalse;
++				}
++				else
++				{
++					VK_PresentLockSkip(1);
++				}
++				vk.pacing.tryWait = MIN(vk.pacing.tryWait * 2.0, 120000.0);
++				vk.pacing.nextTry = readTime + vk.pacing.tryWait;
++				Ren_Developer("Vulkan: present pacing: margin %.1f, latency %.1f, was %.1f: less?\n", vk.pacing.margin, latency, vk.pacing.least);
++			}
++#endif
+ 			if (vk.pacing.seeking)
+ 			{
+ 				vk.pacing.margin -= VK_PRESENT_LOCK_SEEK;
+diff --git a/src/renderercommon/tr_common.c b/src/renderercommon/tr_common.c
+index ba9acbdb2dae5f3e78f5e27e681fa70e2aa93151..87ea590556d51543b8f52fa5eedbb90878c6a250 100644
+--- a/src/renderercommon/tr_common.c
++++ b/src/renderercommon/tr_common.c
+@@ -222,7 +222,7 @@ void R_PrintLongString(const char *string)
+ 
+ void R_RegisterCommon(void)
+ {
+-	r_ext_multisample = ri.Cvar_Get("r_ext_multisample", "0", CVAR_ARCHIVE_ND | CVAR_LATCH | CVAR_UNSAFE);
++	r_ext_multisample = ri.Cvar_Get("r_ext_multisample", R_DEFAULT_MULTISAMPLE, CVAR_ARCHIVE_ND | CVAR_LATCH | CVAR_UNSAFE);
+ 	ri.Cvar_CheckRange(r_ext_multisample, 0, 16, qtrue);
+ }
+ 
+diff --git a/src/renderercommon/tr_common.h b/src/renderercommon/tr_common.h
+index f65f198db322972f9a3b34387480d5c03e96e18c..93669037ced928eb8d229ab9ae023be853ecd1f6 100644
+--- a/src/renderercommon/tr_common.h
++++ b/src/renderercommon/tr_common.h
+@@ -42,6 +42,20 @@
+ 
+ extern refimport_t ri;
+ 
++// What a new player starts with. On a Mac it is the game's own "High" preset (etmain/preset_high.cfg): the usual
++// values halve every texture, the upscaled ones too.
++#ifdef __APPLE__
++#define R_DEFAULT_PICMIP      "0"
++#define R_DEFAULT_ANISOTROPIC "16"
++#define R_DEFAULT_MULTISAMPLE "4"
++#define R_DEFAULT_TEXTUREMODE "GL_LINEAR_MIPMAP_LINEAR"
++#else
++#define R_DEFAULT_PICMIP      "1"
++#define R_DEFAULT_ANISOTROPIC "0"
++#define R_DEFAULT_MULTISAMPLE "0"
++#define R_DEFAULT_TEXTUREMODE "GL_LINEAR_MIPMAP_NEAREST"
++#endif
++
+ // image buffer
+ typedef enum
+ {
+diff --git a/src/renderercommon/tr_public.h b/src/renderercommon/tr_public.h
+index 938132b9603af8a1429fd96f892ad3c1374cc955..8d3ed862a5847b3a098127cdc8a50f1e22dd2106 100644
+--- a/src/renderercommon/tr_public.h
++++ b/src/renderercommon/tr_public.h
+@@ -278,6 +278,13 @@ typedef struct
+ 	/// a picture of the player's HD packs in place of an original one
+ 	int (*FS_ReadHdFile)(const char *fileName, const char *original, void **buffer);
+ 
++#ifdef __APPLE__
++	/// whether the screen the game is on changes its refresh rate by itself
++	qboolean (*Sys_VariableRefresh)(void);
++	/// the time to the next frame that fits the screen, in microseconds, in place of com_maxfps
++	void (*Com_FrameInterval)(int usec);
++#endif
++
+ } refimport_t;
+ 
+ /// this is the only function actually exported at the linker level
+diff --git a/src/sdl/sdl_glimp.c b/src/sdl/sdl_glimp.c
+index aa7ca1fc0335d1cade26aa337a5c0d16529927f0..71fa6895e35024bddd64c9d6a7c2b3891690d831 100644
+--- a/src/sdl/sdl_glimp.c
++++ b/src/sdl/sdl_glimp.c
+@@ -61,6 +61,52 @@ SDL_Window           *main_window  = NULL;
+ static SDL_GLContext SDL_glContext = NULL;
+ static float         displayAspect = 0.f;
+ 
++#ifdef __APPLE__
++static cvar_t *r_retina;
++static int    windowPoints[2] = { SCREEN_WIDTH, SCREEN_HEIGHT };
++
++/**
++ * @brief The window's size as macOS counts it, in points. On a Retina screen a point is two pixels wide
++ * @param[out] width
++ * @param[out] height
++ */
++void GLimp_WindowPoints(int *width, int *height)
++{
++	*width  = windowPoints[0];
++	*height = windowPoints[1];
++}
++
++/**
++ * @brief Takes over the size that the window really got
++ * @param[in,out] glConfig
++ *
++ * It may be another one than asked for: the camera of a MacBook, the menu bar and the Dock take their room,
++ * and a Retina screen has more pixels than its resolution tells.
++ */
++static void GLimp_TrueWindowSize(glconfig_t *glConfig)
++{
++	int width = 0, height = 0;
++
++	SDL_PumpEvents();
++	SDL_GetWindowSizeInPixels(main_window, &width, &height);
++
++	if (width <= 0 || height <= 0)
++	{
++		return;
++	}
++
++	SDL_GetWindowSize(main_window, &windowPoints[0], &windowPoints[1]);
++
++	if (width != glConfig->vidWidth || height != glConfig->vidHeight)
++	{
++		Com_Printf("...the window has %dx%d pixels\n", width, height);
++		glConfig->vidWidth     = glConfig->windowWidth = width;
++		glConfig->vidHeight    = glConfig->windowHeight = height;
++		glConfig->windowAspect = (float)width / (float)height;
++	}
++}
++#endif
++
+ cvar_t *r_sdlDriver;
+ cvar_t *r_allowScreenSaver;
+ cvar_t *r_allowSoftwareGL; // Don't abort out if a hardware visual can't be obtained
+@@ -420,6 +466,9 @@ static void GLimp_InitCvars(void)
+ 	Cvar_CheckRange(r_displayRefresh, 0, 480, qtrue);
+ 	r_windowLocation = Cvar_Get("r_windowLocation", "0,-1,-1", CVAR_ARCHIVE | CVAR_PROTECTED);
+ 	r_windowHidden   = Cvar_Get("r_windowHidden", "0", CVAR_INIT | CVAR_NOTABCOMPLETE | CVAR_NODEFAULT);
++#ifdef __APPLE__
++	r_retina = Cvar_GetAndDescribe("r_retina", "1", CVAR_ARCHIVE | CVAR_LATCH, "Use every pixel of a Retina screen, 0 is for a slower Mac");
++#endif
+ 
+ 	// Window render surface cvars
+ 	r_stencilbits = Cvar_Get("r_stencilbits", "0", CVAR_ARCHIVE_ND | CVAR_LATCH | CVAR_UNSAFE);
+@@ -735,6 +784,20 @@ static int GLimp_SetMode(glconfig_t *glConfig, int mode, qboolean fullscreen, qb
+ 		flags |= SDL_WINDOW_OPENGL;
+ 	}
+ 
++#ifdef __APPLE__
++	if (r_retina->integer)
++	{
++		flags |= SDL_WINDOW_ALLOW_HIGHDPI;
++	}
++
++	// a borderless window as large as the screen would lie below the menu bar and the Dock. What is meant by it is
++	// macOS's own full screen: the screen keeps its resolution, and the player gets out of it quickly
++	if (noborder && mode == -2)
++	{
++		fullscreen = qtrue;
++	}
++#endif
++
+ 	Com_Printf("Initializing window\n");
+ 
+ 	if (r_allowResize->integer && !fullscreen)
+@@ -1089,6 +1152,10 @@ static int GLimp_SetMode(glconfig_t *glConfig, int mode, qboolean fullscreen, qb
+ 			}
+ 		}
+ 
++#ifdef __APPLE__
++		GLimp_TrueWindowSize(glConfig);
++#endif
++
+ 		glConfig->colorBits   = testColorBits;
+ 		glConfig->depthBits   = testDepthBits;
+ 		glConfig->stencilBits = testStencilBits;
+@@ -1294,6 +1361,10 @@ success:
+ 
+ 	// This depends on SDL_INIT_VIDEO, hence having it here
+ 	IN_Init();
++
++#ifdef __APPLE__
++	OSX_GameMenu();
++#endif
+ }
+ 
+ #ifdef MACOS_X_GAMMA_RESET_FIX
+@@ -1430,8 +1501,9 @@ void GLimp_EndFrame(void)
+ 	if ((gammaResetTime != 0) && (gammaResetTime < CL_ScaledMilliseconds()))
+ 	{
+ 		// Circuitous way of resetting the gamma to its current value.
+-		char old[6] = { 0 };
+-		Q_strncpyz(old, va("%i", Cvar_VariableIntegerValue("r_gamma")), 5);
++		// Reborn: all of it. It was cut to a whole number, so 1.3 became 1 a few seconds after each start.
++		char old[MAX_CVAR_VALUE_STRING] = { 0 };
++		Cvar_VariableStringBuffer("r_gamma", old, sizeof(old));
+ 		if (strlen(old))
+ 		{
+ 			Cvar_Set("r_gamma", "1");
+diff --git a/src/sdl/sdl_input.c b/src/sdl/sdl_input.c
+index 5e423fc1381f360829433ace3d9da6507787a6ca..1a6c672f59ae52a9e99662296ad9e9a2101e0f12 100644
+--- a/src/sdl/sdl_input.c
++++ b/src/sdl/sdl_input.c
+@@ -628,7 +628,30 @@ static void IN_GobbleMotionEvents(void)
+ 	SDL_PumpEvents();
+ 	while (SDL_PeepEvents(dummy, 1, SDL_GETEVENT, SDL_MOUSEMOTION, SDL_MOUSEMOTION) > 0)
+ 		;
++
++#ifdef __APPLE__
++	{
++		int dx, dy;
++
++		OSX_RawMouseMotion(&dx, &dy);
++	}
++#endif
++}
++
++#ifdef __APPLE__
++/**
++ * @brief Hands on what the mouse itself reported, see OSX_RawMouse()
++ */
++static void IN_RawMouseMotion(void)
++{
++	int dx, dy;
++
++	if (OSX_RawMouseMotion(&dx, &dy) && mouseActive)
++	{
++		Com_QueueEvent(lasttime, SE_MOUSE, dx, dy, 0, NULL);
++	}
+ }
++#endif
+ 
+ /**
+  * @brief IN_GrabMouse
+@@ -710,6 +733,11 @@ static void IN_ActivateMouse(void)
+ 	}
+ 
+ 	mouseActive = qtrue;
++
++#ifdef __APPLE__
++	// in_mouse 1: as the mouse reports it, 2: with the acceleration and speed of the system settings
++	OSX_RawMouse(in_mouse->integer != 2);
++#endif
+ }
+ 
+ /**
+@@ -753,10 +781,20 @@ static void IN_DeactivateMouse(void)
+ 		// Don't warp the mouse unless the cursor is within the window
+ 		if (SDL_GetWindowFlags(mainScreen) & SDL_WINDOW_MOUSE_FOCUS)
+ 		{
++#ifdef __APPLE__
++			int width, height;
++
++			GLimp_WindowPoints(&width, &height);
++			SDL_WarpMouseInWindow(mainScreen, width / 2, height / 2);
++#else
+ 			SDL_WarpMouseInWindow(mainScreen, cls.glconfig.windowWidth / 2, cls.glconfig.windowHeight / 2);
++#endif
+ 		}
+ 
+ 		mouseActive = qfalse;
++#ifdef __APPLE__
++		OSX_RawMouse(qfalse);
++#endif
+ 	}
+ }
+ 
+@@ -1396,10 +1434,19 @@ static void IN_JoyMove(void)
+  */
+ static void IN_WindowResize(SDL_Event *e)
+ {
++#ifdef __APPLE__
++	int windowWidth, windowHeight;
++
++	GLimp_WindowPoints(&windowWidth, &windowHeight);
++#else
++	const int windowWidth  = cls.glconfig.windowWidth;
++	const int windowHeight = cls.glconfig.windowHeight;
++#endif
++
+ 	// Only do a vid_restart if the size of the window actually changed. On OS X at least, it's possible
+ 	// to receive a resize event when the window simply moves, or even when Dock shows/hides. No need to
+ 	// do a vid_restart then.
+-	if (!cls.glconfig.isFullscreen && (cls.glconfig.windowWidth != e->window.data1 || cls.glconfig.windowHeight != e->window.data2))
++	if (!cls.glconfig.isFullscreen && (windowWidth != e->window.data1 || windowHeight != e->window.data2))
+ 	{
+ 		char width[32], height[32];
+ 
+@@ -1634,6 +1681,12 @@ static void IN_ProcessEvents(void)
+ 				{
+ 					break;
+ 				}
++#ifdef __APPLE__
++				if (in_mouse->integer != 2)
++				{
++					break; // IN_RawMouseMotion()
++				}
++#endif
+ 				Com_QueueEvent(lasttime, SE_MOUSE, e.motion.xrel, e.motion.yrel, 0, NULL);
+ 			}
+ 			break;
+@@ -1657,6 +1710,9 @@ static void IN_ProcessEvents(void)
+ 			default:                   b = K_AUX1 + (e.button.button - SDL_BUTTON_X2 + 1) % 16;
+ 				break;
+ 			}
++#ifdef __APPLE__
++			IN_RawMouseMotion(); // first to the place, then the click
++#endif
+ 			Com_QueueEvent(lasttime, SE_KEY, b, (e.type == SDL_MOUSEBUTTONDOWN ? qtrue : qfalse), 0, NULL);
+ 		}
+ 		break;
+@@ -1881,6 +1937,13 @@ void IN_Frame(void)
+ 		// Window not got focus
+ 		IN_DeactivateMouse();
+ 	}
++#ifdef __APPLE__
++	else if ((Key_GetCatcher() & (KEYCATCH_UI | KEYCATCH_CONSOLE)) && (SDL_GetModState() & KMOD_GUI))
++	{
++		// in a menu the Command key frees the pointer, for the menu bar at the top
++		IN_DeactivateMouse();
++	}
++#endif
+ 	else
+ 	{
+ 		if (loading)
+@@ -1901,6 +1964,9 @@ void IN_Frame(void)
+ 	}
+ 
+ 	IN_ProcessEvents();
++#ifdef __APPLE__
++	IN_RawMouseMotion();
++#endif
+ 
+ 	// Store the timestamp for the next frame's input events
+ 	lasttime = start;
+@@ -1947,9 +2013,15 @@ void IN_Init(void)
+ 	in_keyboardDebug = Cvar_Get("in_keyboardDebug", "0", CVAR_TEMP);
+ 
+ 	// mouse variables
++#ifdef __APPLE__
++	in_mouse = Cvar_Get("in_mouse", "1", CVAR_ARCHIVE); // see IN_ActivateMouse()
++
++	if (0)
++#else
+ 	in_mouse = Cvar_Get("in_mouse", "1", CVAR_ARCHIVE | CVAR_LATCH);
+ 
+ 	if (in_mouse->integer == 2)
++#endif
+ 	{
+ 		if (!SDL_SetHintWithPriority(SDL_HINT_MOUSE_RELATIVE_MODE_WARP, "1", SDL_HINT_OVERRIDE))
+ 		{
+diff --git a/src/sys/sys_local.h b/src/sys/sys_local.h
+index d878998f01ba9b7f6127bcd762bd75cb592d2b3a..b0db3853890e6996ff43515e4d6cf54c0261b85d 100644
+--- a/src/sys/sys_local.h
++++ b/src/sys/sys_local.h
+@@ -109,6 +109,9 @@ void Sys_SetUpConsoleAndSignals(void);
+ #ifdef __APPLE__
+ const char *OSX_ApplicationSupportPath(void);
+ int OSX_NeedsQuarantineFix();
++void OSX_RawMouse(qboolean on);
++qboolean OSX_RawMouseMotion(int *dx, int *dy);
++void OSX_GameMenu(void);
+ #endif
+ 
+ #endif // #ifndef INCLUDE_SYS_LOCAL_H
+diff --git a/src/sys/sys_main.c b/src/sys/sys_main.c
+index b7e6ca5d2ca4f6d3a68d7589bded3202a5083b60..fa83975dab40dbcf8014e0ddc39869db92776bf1 100644
+--- a/src/sys/sys_main.c
++++ b/src/sys/sys_main.c
+@@ -1391,8 +1391,27 @@ int main(int argc, char **argv)
+ 		char     parentdir[1024];
+ 		CFURLRef url               = CFBundleCopyBundleURL(CFBundleGetMainBundle());
+ 		int      quarantine_status = 0;
++		char     inside[1200]      = "";
+ 
+-		quarantine_status = OSX_NeedsQuarantineFix();
++		// Reborn: the app holds the whole game, so it can lie anywhere. macOS also keeps an app from
++		// files that lie next to it on an external drive, but never from its own.
++		if (url && CFURLGetFileSystemRepresentation(url, 1, (UInt8 *)parentdir, sizeof(parentdir)))
++		{
++			struct stat st;
++
++			Com_sprintf(inside, sizeof(inside), "%s/Contents/Resources/" BASEGAME, parentdir);
++			if (stat(inside, &st) != 0 || !S_ISDIR(st.st_mode))
++			{
++				inside[0] = '\0';
++			}
++		}
++
++		// Such an app also works in the hidden folder where macOS starts a downloaded one. The fix is not for it:
++		// it takes the marks off everything in the folder around the app, which can be the user's Downloads.
++		if (!inside[0])
++		{
++			quarantine_status = OSX_NeedsQuarantineFix();
++		}
+ 		if (quarantine_status == 1)
+ 		{
+ 			//app restarts itself under the right path
+@@ -1424,6 +1443,12 @@ int main(int argc, char **argv)
+ 
+ 		Sys_SetBinaryPath(parentdir);
+ 
++		if (inside[0])
++		{
++			inside[strlen(inside) - strlen("/" BASEGAME)] = '\0';
++			Sys_SetBinaryPath(inside);
++		}
++
+ 		CFRelease(url);
+ 		CFRelease(url2);
+ 	}
+diff --git a/src/sys/sys_osx.m b/src/sys/sys_osx.m
+index 3a7b41b72fcc27c7c0b1843682f89db05419f834..a49810488f51235c87ea383337b80b3ba6070c6d 100644
+--- a/src/sys/sys_osx.m
++++ b/src/sys/sys_osx.m
+@@ -259,6 +259,243 @@ int OSX_NeedsQuarantineFix()
+ 
+ #ifndef DEDICATED
+ 
++/*
++ * Mouse movement as the mouse itself reports it.
++ *
++ * What SDL hands on has macOS's acceleration and tracking speed in it. The same sensitivity then turns the player
++ * differently than on Windows, and by another amount for each speed of the hand. The same events also carry the
++ * movement without it.
++ */
++#define RAW_MOVEMENT_X ((CGEventField)170) // kCGEventUnacceleratedPointerMovementX, not named in older SDKs
++#define RAW_MOVEMENT_Y ((CGEventField)171)
++
++static id     rawMouseMonitor = nil;
++static double rawMouse[2];
++
++/**
++ * @brief Starts or stops collecting the movement
++ * @param[in] on
++ */
++void OSX_RawMouse(qboolean on)
++{
++	if ((on == qtrue) == (rawMouseMonitor != nil))
++	{
++		return;
++	}
++
++	rawMouse[0] = rawMouse[1] = 0;
++	[NSEvent setMouseCoalescingEnabled: on ? NO : YES];
++
++	if (!on)
++	{
++		[NSEvent removeMonitor: rawMouseMonitor];
++		[rawMouseMonitor release];
++		rawMouseMonitor = nil;
++		return;
++	}
++
++	rawMouseMonitor = [[NSEvent addLocalMonitorForEventsMatchingMask: NSEventMaskMouseMoved | NSEventMaskLeftMouseDragged | NSEventMaskRightMouseDragged | NSEventMaskOtherMouseDragged
++	                                                         handler: ^NSEvent *(NSEvent *event) {
++		CGEventRef cg = [event CGEvent];
++		double     x  = cg ? CGEventGetDoubleValueField(cg, RAW_MOVEMENT_X) : 0;
++		double     y  = cg ? CGEventGetDoubleValueField(cg, RAW_MOVEMENT_Y) : 0;
++
++		if (x == 0 && y == 0) // not every device tells it, a shared screen for example
++		{
++			x = [event deltaX];
++			y = [event deltaY];
++		}
++		rawMouse[0] += x;
++		rawMouse[1] += y;
++		return event;
++	}] retain];
++}
++
++/**
++ * @brief The movement since the last call, whole counts; what is left over is kept
++ * @param[out] dx
++ * @param[out] dy
++ * @return whether there was any
++ */
++qboolean OSX_RawMouseMotion(int *dx, int *dy)
++{
++	*dx          = (int)rawMouse[0];
++	*dy          = (int)rawMouse[1];
++	rawMouse[0] -= *dx;
++	rawMouse[1] -= *dy;
++	return (*dx || *dy) ? qtrue : qfalse;
++}
++
++/**
++ * @brief Whether the screen the game is on changes its refresh rate by itself, as a MacBook Pro's own one does, or one with
++ * adaptive sync. The others show a picture every 1/60, 1/100, 1/144 of a second, whatever comes.
++ */
++qboolean OSX_VariableRefresh(void)
++{
++	SDL_SysWMinfo info;
++	NSScreen      *screen = nil;
++
++	SDL_VERSION(&info.version);
++	if (GLimp_MainWindow() && SDL_GetWindowWMInfo(GLimp_MainWindow(), &info))
++	{
++		screen = [info.info.cocoa.window screen];
++	}
++	if (!screen)
++	{
++		screen = [NSScreen mainScreen];
++	}
++	if (@available(macOS 12.0, *))
++	{
++		return ([screen maximumRefreshInterval] > [screen minimumRefreshInterval] * 1.01) ? qtrue : qfalse;
++	}
++	return qfalse;
++}
++
++/*
++ * The menu bar at the top. Everything in it is also in the game's own menus or the console.
++ */
++@interface ETLGameMenu : NSObject
++@end
++
++@implementation ETLGameMenu
++
++/// an item holds the setting, its value and the command that puts it into effect
++- (void)choose:(NSMenuItem *)item
++{
++	NSArray *a = [item representedObject];
++
++	// later: the window must not go away in the middle of its own event
++	Cbuf_AddText([[NSString stringWithFormat: @"set %@ \"%@\"\n%@\n", [a objectAtIndex: 0], [a objectAtIndex: 1], [a objectAtIndex: 2]] UTF8String]);
++}
++
++/// an item that is either on or off holds the setting alone
++- (void)chooseOnOff:(NSMenuItem *)item
++{
++	const char *name = [[item representedObject] UTF8String];
++
++	Cbuf_AddText(va("set %s %i\n", name, !Cvar_VariableIntegerValue(name)));
++}
++
++- (void)chooseFullScreen:(NSMenuItem *)item
++{
++	if (Cvar_VariableIntegerValue("r_fullscreen") || (Cvar_VariableIntegerValue("r_noborder") && Cvar_VariableIntegerValue("r_mode") == -2))
++	{
++		Cbuf_AddText("set r_fullscreen 0\nset r_noborder 0\nset r_mode -1\nvid_restart\n");
++	}
++	else
++	{
++		Cbuf_AddText("set r_fullscreen 1\nset r_mode -2\nvid_restart\n");
++	}
++}
++
++- (BOOL)validateMenuItem:(NSMenuItem *)item
++{
++	NSArray *a = [item representedObject];
++
++	if ([item action] == @selector(chooseOnOff:))
++	{
++		[item setState: Cvar_VariableIntegerValue([[item representedObject] UTF8String]) ? NSControlStateValueOn : NSControlStateValueOff];
++	}
++	else if ([item action] == @selector(chooseFullScreen:))
++	{
++		[item setState: ([[NSApp keyWindow] styleMask] & NSWindowStyleMaskFullScreen) ? NSControlStateValueOn : NSControlStateValueOff];
++	}
++	else
++	{
++		char now[MAX_CVAR_VALUE_STRING];
++
++		Cvar_VariableStringBuffer([[a objectAtIndex: 0] UTF8String], now, sizeof(now));
++		[item setState: (!strcmp(now, [[a objectAtIndex: 1] UTF8String]) || (now[0] && atof(now) == [[a objectAtIndex: 1] doubleValue] && atof(now) != 0)) ? NSControlStateValueOn : NSControlStateValueOff];
++	}
++	return YES;
++}
++@end
++
++static NSMenu *OSX_AddMenu(NSMenu *parent, NSString *title, NSInteger place)
++{
++	NSMenuItem *item = [[[NSMenuItem alloc] initWithTitle: title action: nil keyEquivalent: @""] autorelease];
++	NSMenu     *menu = [[[NSMenu alloc] initWithTitle: title] autorelease];
++
++	[item setSubmenu: menu];
++	[parent insertItem: item atIndex: place];
++	return menu;
++}
++
++static void OSX_AddItem(NSMenu *menu, id target, NSString *title, NSString *cvar, NSString *value, NSString *command)
++{
++	NSMenuItem *item = [[[NSMenuItem alloc] initWithTitle: title action: @selector(choose:) keyEquivalent: @""] autorelease];
++
++	[item setTarget: target];
++	[item setRepresentedObject: [NSArray arrayWithObjects: cvar, value, command, nil]];
++	[menu addItem: item];
++}
++
++static void OSX_AddOnOff(NSMenu *menu, id target, NSString *title, NSString *cvar)
++{
++	NSMenuItem *item = [[[NSMenuItem alloc] initWithTitle: title action: @selector(chooseOnOff:) keyEquivalent: @""] autorelease];
++
++	[item setTarget: target];
++	[item setRepresentedObject: cvar];
++	[menu addItem: item];
++}
++
++/**
++ * @brief Adds the game's menus to the menu bar that SDL made
++ */
++void OSX_GameMenu(void)
++{
++	static ETLGameMenu *target = nil;
++	NSMenu             *bar    = [NSApp mainMenu], *menu, *sub, *window = [NSApp windowsMenu];
++	NSMenuItem         *item;
++	NSInteger          i;
++
++	if (target || !bar)
++	{
++		return;
++	}
++	target = [[ETLGameMenu alloc] init];
++
++	// SDL's own one would change the window and leave the game with a picture of the old size
++	i = window ? [window indexOfItemWithTarget: nil andAction: @selector(toggleFullScreen:)] : -1;
++	if (i >= 0)
++	{
++		[window removeItemAtIndex: i];
++	}
++
++	menu = OSX_AddMenu(bar, @"Picture", 1);
++	item = [[[NSMenuItem alloc] initWithTitle: @"Full Screen" action: @selector(chooseFullScreen:) keyEquivalent: @"f"] autorelease];
++	[item setKeyEquivalentModifierMask: NSEventModifierFlagControl | NSEventModifierFlagCommand];
++	[item setTarget: target];
++	[menu addItem: item];
++
++	[menu addItem: [NSMenuItem separatorItem]];
++	OSX_AddItem(menu, target, @"Upscaled Textures", @"r_hdTextures", @"2", @"vid_restart");
++	OSX_AddItem(menu, target, @"Upscaled Textures, Brightness as in the Pack", @"r_hdTextures", @"1", @"vid_restart");
++	OSX_AddItem(menu, target, @"Original Textures", @"r_hdTextures", @"0", @"vid_restart");
++
++	[menu addItem: [NSMenuItem separatorItem]];
++	OSX_AddOnOff(menu, target, @"Show Frames per Second", @"cl_showFPS");
++	OSX_AddOnOff(menu, target, @"Fit Frames to the Screen", @"r_fitRefresh");
++	OSX_AddOnOff(menu, target, @"Least Delay, the Picture Can Tear", @"r_vkTearing");
++
++	[menu addItem: [NSMenuItem separatorItem]];
++	sub = OSX_AddMenu(menu, @"Brightness", [menu numberOfItems]);
++	OSX_AddItem(sub, target, @"Darker", @"r_gamma", @"1", @"");
++	OSX_AddItem(sub, target, @"Normal", @"r_gamma", @"1.3", @"");
++	OSX_AddItem(sub, target, @"Brighter", @"r_gamma", @"1.6", @"");
++	OSX_AddItem(sub, target, @"Very Bright", @"r_gamma", @"2", @"");
++	sub = OSX_AddMenu(menu, @"Retina Screen", [menu numberOfItems]);
++	OSX_AddItem(sub, target, @"Every Pixel", @"r_retina", @"1", @"vid_restart");
++	OSX_AddItem(sub, target, @"Half as Many, for a Slower Mac", @"r_retina", @"0", @"vid_restart");
++	sub = OSX_AddMenu(menu, @"Drawn with", [menu numberOfItems]);
++	OSX_AddItem(sub, target, @"Metal", @"cl_renderer", @"vulkan", @"vid_restart");
++	OSX_AddItem(sub, target, @"OpenGL", @"cl_renderer", @"opengl1", @"vid_restart");
++
++	menu = OSX_AddMenu(bar, @"Mouse", 2);
++	OSX_AddItem(menu, target, @"As the Mouse Reports It", @"in_mouse", @"1", @"");
++	OSX_AddItem(menu, target, @"With the Acceleration of macOS", @"in_mouse", @"2", @"");
++}
++
+ /*
+  * Game data setup: the macOS package has no installer that sets up the
+  * original game data like the Windows and Linux ones, so the client offers it
+@@ -534,7 +771,7 @@ - (id)initWithEtmain:(NSString *)etmain workDir:(NSString *)dir
+ 	          styleMask: NSWindowStyleMaskTitled
+ 	          backing: NSBackingStoreBuffered
+ 	          defer: NO];
+-	[window setTitle: @"ET: Legacy"];
++	[window setTitle: @"Enemy Territory Reborn"];
+ 	[window setReleasedWhenClosed: NO];
+ 	content = [window contentView];
+ 
+@@ -821,7 +1058,7 @@ static NSModalResponse OSX_AskGameData(NSString *etmain, NSString *license, NSSt
+ 		NSTextView   *view   = [[[NSTextView alloc] initWithFrame: NSMakeRect(0, 0, 505, 260)] autorelease];
+ 
+ 		[alert setMessageText: @"Wolfenstein: Enemy Territory game data needed"];
+-		text = [NSString stringWithFormat: @"ET: Legacy needs the data files of the original Wolfenstein: Enemy Territory, which are not installed. "
++		text = [NSString stringWithFormat: @"The game needs the data files of the original Wolfenstein: Enemy Territory, which are not installed. "
+ 		                                   "It can download the free original release for macOS (%.0f MB) and copy the files into:\n\n%@\n\n"
+ 		                                   "Downloading the release, or choosing its image or an existing installation, means accepting id Software's license agreement below.",
+ 		        GAMEDATA_IMAGE_SIZE / 1048576.0, etmain];
+diff --git a/src/sys/sys_unix.c b/src/sys/sys_unix.c
+index b799447a0ddda1f3ae90fecaf0f200a63629c47c..f25f3087852c34eed21e15845b5ce3626bda55e0 100644
+--- a/src/sys/sys_unix.c
++++ b/src/sys/sys_unix.c
+@@ -139,7 +139,7 @@ char *Sys_DefaultHomePath(void)
+ 			Q_strncpyz(homePath, p, sizeof(homePath));
+ #ifdef __APPLE__
+ 			Q_strncpyz(homePath, OSX_ApplicationSupportPath(), sizeof(homePath));
+-			Q_strcat(homePath, sizeof(homePath), "/etlegacy");
++			Q_strcat(homePath, sizeof(homePath), "/Enemy Territory Reborn");
+ #else
+ 			Q_strcat(homePath, sizeof(homePath), "/.etlegacy");
+ #endif

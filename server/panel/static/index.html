@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ET Reborn server</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="login" hidden>
+  <form id="login-form">
+    <img src="/icon.svg" alt="" width="56" height="56">
+    <h1>Server control</h1>
+    <label for="login-password">Panel password</label>
+    <input id="login-password" type="password" autocomplete="current-password" required>
+    <button class="primary">Sign in</button>
+    <p id="login-error" role="alert"></p>
+    <p class="hint">It is PANEL_PASSWORD in the file server/.env.</p>
+  </form>
+</div>
+<div id="app" hidden>
+  <header>
+    <div class="brand"><img src="/icon.svg" alt="" width="34" height="34"><strong id="server-name"></strong><span id="online"></span></div>
+    <div class="views" role="tablist" aria-label="View">
+      <button id="tab-simple" role="tab" aria-controls="simple">Simple</button>
+      <button id="tab-advanced" role="tab" aria-controls="advanced">Advanced</button>
+    </div>
+    <div class="tools"><button id="theme" class="quiet"></button><button id="logout" class="quiet">Sign out</button></div>
+  </header>
+  <main id="simple" role="tabpanel" aria-labelledby="tab-simple">
+    <section id="hero"></section>
+    <section class="band"><div class="head"><h2>Change the map</h2><p>Play it now, or line it up for when this round ends.</p></div><div id="cards"></div></section>
+    <section class="band split">
+      <div><h2>House rules</h2><div id="quick"></div></div>
+      <div><h2>Players</h2><div id="players"></div>
+        <form id="say"><label for="say-text">Message to everybody</label><div class="join"><input id="say-text" maxlength="140" placeholder="Last map, then bed!" autocomplete="off"><button>Send</button></div></form></div>
+    </section>
+  </main>
+  <main id="advanced" role="tabpanel" aria-labelledby="tab-advanced" hidden>
+    <nav id="nav" aria-label="Sections"></nav>
+    <div id="work"></div>
+  </main>
+  <div id="savebar" hidden><span id="save-count"></span><button id="discard" class="quiet">Discard</button><button id="save" class="primary">Save changes</button></div>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="/app.js"></script>
+</body>
+</html>

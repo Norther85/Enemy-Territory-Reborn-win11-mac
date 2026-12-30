@@ -1,0 +1,895 @@
+diff --git a/etmain/ui/menudef.h b/etmain/ui/menudef.h
+index d276218cd..1c079430a 100644
+--- a/etmain/ui/menudef.h
++++ b/etmain/ui/menudef.h
+@@ -451,7 +451,7 @@
+ // menu window
+ #define WINDOW_X        16
+ #define WINDOW_Y        16
+-#define WINDOW_WIDTH    608
++#define WINDOW_WIDTH    __MENU_WIDTH // 608 in 4:3, up to 821 in 16:9 and wider, see Cui_MenuWidth
+ #define WINDOW_HEIGHT   448
+ #define MAIN_ELEMENT_MARGIN 6
+ 
+diff --git a/etmain/ui/menumacros.h b/etmain/ui/menumacros.h
+index 1d6a84f09..8695b9f2b 100644
+--- a/etmain/ui/menumacros.h
++++ b/etmain/ui/menumacros.h
+@@ -37,7 +37,8 @@
+ #define INCLUDE_MENUMACROS_H
+ 
+ #define VANILLA_RESOLUTIONS cvarFloatList { "Custom resolution" - 1 "640*480" 3 "800*600" 4 "960*720" 5 "1024*768" 6 "1152*864" 7 "1280*1024" 8 "1600*1200" 9 "2048*1536" 10 "856*480 (16:9)" 11 } // see /modelist in 2.60b client
+-#define LEGACY_RESOLUTIONS cvarFloatList { "Desktop resolution" - 2 "Custom resolution" - 1 "640*480" 3 "800*600" 4 "960*720" 5 "1024*768" 6 "1152*864" 7 "1280*1024" 8 "1600*1200" 9 "2048*1536" 10 "856*480 (16:9)" 11 "1366*768 (16:9)" 12 "1440*900 (16:10)" 13 "1680*1050 (16:10)" 14 "1600*1200" 15 "1920*1080 (16:9)" 16 "1920*1200 (16:10)" 17 "2560*1440 (16:9)" 18 "2560*1600 (16:10)" 19 "3840*2160 (16:9)" 20 } // see glimp_vidModes in sdl_glimp.c
++#define LEGACY_RESOLUTIONS cvarFloatList { "Desktop resolution" - 2 "Custom resolution" - 1 "640*480 (4:3)" 3 "800*600 (4:3)" 4 "960*720 (4:3)" 5 "1024*768 (4:3)" 6 "1152*864 (4:3)" 7 "1600*1200 (4:3)" 9 "2048*1536 (4:3)" 10 "1280*1024 (5:4)" 8 "1280*800 (16:10)" 22 "1440*900 (16:10)" 13 "1680*1050 (16:10)" 14 "1920*1200 (16:10)" 17 "2560*1600 (16:10)" 19 "856*480 (16:9)" 11 "1280*720 (16:9)" 21 "1366*768 (16:9)" 12 "1600*900 (16:9)" 23 "1920*1080 (16:9)" 16 "2560*1440 (16:9)" 18 "3840*2160 (16:9)" 20 "2560*1080 (21:9)" 24 "3440*1440 (21:9)" 25 "3840*1600 (21:9)" 26 } // see glimp_vidModes in sdl_glimp.c
++#define LEGACY_RESOLUTIONS_SHORT cvarFloatList { "Desktop resolution" - 2 "Custom resolution" - 1 "1024*768 (4:3)" 6 "1600*1200 (4:3)" 9 "1280*1024 (5:4)" 8 "1280*800 (16:10)" 22 "1680*1050 (16:10)" 14 "1920*1200 (16:10)" 17 "2560*1600 (16:10)" 19 "1280*720 (16:9)" 21 "1600*900 (16:9)" 23 "1920*1080 (16:9)" 16 "2560*1440 (16:9)" 18 "3840*2160 (16:9)" 20 "2560*1080 (21:9)" 24 "3440*1440 (21:9)" 25 } // for the menus that make a profile: the long list does not fit below
+ #define LEGACY_WINDOWMODES cvarFloatList { "Windowed" 0 "Fullscreen" 1 "Borderless Fullscreen" 2 }
+ #define VANILLA_WINDOWMODES cvarFloatList { "Windowed" 0 "Fullscreen" 1 }
+ #define LEGACY_LANGUAGES   cvarStrList { "English (default)  "; "en"; "Afrikaans"; "af"; "Shqiptare"; "sq"; "Български"; "bg"; "Català"; "ca"; "Čeština"; "cs"; "Dansk"; "da"; "Nederlands"; "nl"; "Suomi"; "fi"; "Français"; "fr"; "Deutsch"; "de"; "Greek"; "el"; "Hebrew"; "he"; "Magyar"; "hu"; "Gaeilge"; "ga"; "Italiano"; "it"; "Japanese"; "ja"; "Korean"; "ko"; "Norsk"; "no"; "Panjabi"; "pa"; "Polski"; "pl"; "Português"; "pt"; "Românesc"; "ro"; "Русский"; "ru"; "Српски"; "sr"; "Slovák"; "sk"; "Slovensko"; "sl"; "Español"; "es"; "Svenska"; "sv"; "Türkçe"; "tr"; "Українець"; "uk"; }
+diff --git a/etmain/ui/mods.menu b/etmain/ui/mods.menu
+index 65e7aa55b..cfbc9ee5e 100644
+--- a/etmain/ui/mods.menu
++++ b/etmain/ui/mods.menu
+@@ -29,7 +29,7 @@ menuDef {
+ 	itemDef {
+ 		name			"modList"
+ 		group			GROUP_NAME
+-		rect			6 32 596 386
++		rect			6 32 $evalint(WINDOW_WIDTH-12) 386
+ 		type			ITEM_TYPE_LISTBOX
+ 		textfont		UI_FONT_COURBD_21
+ 		textscale		.2
+diff --git a/etmain/ui/options_system_advanced_graphics.menu b/etmain/ui/options_system_advanced_graphics.menu
+index ac8b27d59..cd1ce8982 100644
+--- a/etmain/ui/options_system_advanced_graphics.menu
++++ b/etmain/ui/options_system_advanced_graphics.menu
+@@ -90,7 +90,9 @@ menuDef {
+ 	YESNOACTION(OPTION_ITEM_POS(14), _("Compress Textures:"), .2, 8, "ui_r_ext_compressed_textures", uiScript glPreset, _("Enable texture compression"))
+ 	YESNO(OPTION_ITEM_POS(15), _("Sync Every Frame:"), .2, 8, "ui_r_finish", _("Force renderer commands to finish before new commands are sent"))
+ 
+-	BUTTON(OPTION_BUTTON_POS(16), _("SET RECOMMENDED"), .24, 11, uiScript vidReset ; uiScript systemCvarsReset ; open rec_restart)
++	MULTI(OPTION_ITEM_POS(16), _("HD Textures:"), .2, 8, "r_hdTextures", cvarFloatList { "Off" 0 "Original brightness" 2 "As in the pack" 1 }, _("Use the HD textures, if a pack of them is installed (after a restart of the game)"))
++
++	BUTTON(OPTION_BUTTON_POS(17), _("SET RECOMMENDED"), .24, 11, uiScript vidReset ; uiScript systemCvarsReset ; open rec_restart)
+ #else
+ 	YESNOACTION(OPTION_ITEM_POS(1), _("Draw Sky Box Ents:"), .2, 8, "ui_cg_skybox", uiScript glPreset, _("Toggle drawing the skybox portal scene"))
+ 	YESNOACTION(OPTION_ITEM_POS(2), _("Low Quality Sky:"), .2, 8, "ui_r_fastsky", uiScript glPreset, _("Toggle whether the detailed skybox is drawn or just a basic sky"))
+diff --git a/etmain/ui/options_system_graphics.menu b/etmain/ui/options_system_graphics.menu
+index f9b24003d..41f9cb285 100644
+--- a/etmain/ui/options_system_graphics.menu
++++ b/etmain/ui/options_system_graphics.menu
+@@ -77,7 +77,10 @@ menuDef {
+ 	MULTI(OPTION_ITEM_POS(9), _("Intensity:"), .2, 8, "ui_r_intensity", cvarFloatList { "1.0" 1.0 "1.1" 1.1 "1.2" 1.2 "1.3" 1.3 "1.4" 1.4 "1.5" 1.5 }, _("Set the color intensity of textures"))
+ 	MULTI(OPTION_ITEM_POS(10), _("Map Overbright Bits:"), .2, 8, "ui_r_mapoverbrightbits", cvarFloatList { "Very Dark" 0 "Dark" 1 "Normal" 2 "Bright" 3 }, _("Set texture brightness of the world"))
+ 	YESNO(OPTION_ITEM_POS(11), _("Overbright Bits:"), .2, 8, "ui_r_overBrightBits", _("Set overall screen brightness (requires hardware gamma)"))
+-	MULTI(OPTION_ITEM_POS(12), _("Max FPS:"), .2, 8, "com_maxfps", cvarFloatList { "Low (43 FPS)" 43 "Medium (76 FPS)" 76 "High (125 FPS)" 125 "Very High (250 FPS)" 250 }, _("Set the FPS limit"))
++	MULTI(OPTION_ITEM_POS(12), _("Max FPS:"), .2, 8, "com_maxfps", cvarFloatList { "Low (43 FPS)" 43 "Medium (76 FPS)" 76 "High (125 FPS)" 125 "Very High (250 FPS)" 250 "Ultra (333 FPS)" 333 "Maximum (500 FPS)" 500 }, _("Set the FPS limit"))
++	YESNO(OPTION_ITEM_POS(13), _("Fit FPS To Screen:"), .2, 8, "r_fitRefresh", _("Move the FPS limit to what suits the refresh rate of your screen, for even movement") cvarTest "r_fitRefresh" showCvar { "0" ; "1" })
++	YESNO(OPTION_ITEM_POS(14), _("Least Delay:"), .2, 8, "r_vkTearing", _("Show every picture at once: quicker by a refresh of the screen, but the picture can tear") cvarTest "r_vkTearing" showCvar { "0" ; "1" })
++	YESNO(OPTION_ITEM_POS(15), _("Show FPS:"), .2, 8, "cl_showFPS", _("Show the frames a second and the longest time between two of them") cvarTest "cl_showFPS" showCvar { "0" ; "1" })
+ #else
+     MULTIACTION(OPTION_ITEM_POS(1), _("Quality Preset:"), .2, 8, "ui_glPreset", cvarFloatList { "Very Low" 3 "Low" 2 "Normal" 1 "High" 0 }, uiScript update "ui_glPreset", _("Set overall video quality"))
+ 	MULTI(OPTION_ITEM_POS(2), _("Resolution:"), .2, 8, "ui_r_mode", VANILLA_RESOLUTIONS, _("Set rendering resolution"))
+@@ -90,7 +93,7 @@ menuDef {
+ 	MULTI(OPTION_ITEM_POS(8), _("Intensity:"), .2, 8, "ui_r_intensity", cvarFloatList { "1.0" 1.0 "1.1" 1.1 "1.2" 1.2 "1.3" 1.3 "1.4" 1.4 "1.5" 1.5 }, _("Set the color intensity of textures"))
+ 	MULTI(OPTION_ITEM_POS(9), _("Map Overbright Bits:"), .2, 8, "ui_r_mapoverbrightbits", cvarFloatList { "0" 0 "1" 1 "2" 2 "3" 3 }, _("Set texture brightness of the world"))
+ 	YESNO(OPTION_ITEM_POS(10), _("Overbright Bits:"), .2, 8, "ui_r_overBrightBits", _("Set overall screen brightness (requires hardware gamma)"))
+-	MULTI(OPTION_ITEM_POS(11), _("Max FPS:"), .2, 8, "com_maxfps", cvarFloatList { "Low (43 FPS)" 43 "Medium (76 FPS)" 76 "High (125 FPS)" 125 "Very High (250 FPS)" 250 }, _("Set the FPS limit"))
++	MULTI(OPTION_ITEM_POS(11), _("Max FPS:"), .2, 8, "com_maxfps", cvarFloatList { "Low (43 FPS)" 43 "Medium (76 FPS)" 76 "High (125 FPS)" 125 "Very High (250 FPS)" 250 "Ultra (333 FPS)" 333 "Maximum (500 FPS)" 500 }, _("Set the FPS limit"))
+ #endif
+ 
+ #ifdef FUI
+diff --git a/etmain/ui/playonline.menu b/etmain/ui/playonline.menu
+index 593174fc8..2a262dee8 100644
+--- a/etmain/ui/playonline.menu
++++ b/etmain/ui/playonline.menu
+@@ -214,7 +214,7 @@ menuDef {
+ 	itemDef {
+ 		name		"mapPreview"
+ 		group		GROUP_NAME
+-		rect		$evalfloat(6+FILTERS_WIDTH+4+2) $evalfloat(32+16) $evalfloat(SUBWINDOW_WIDTH-FILTERS_WIDTH-4-4) $evalfloat(.75*(SUBWINDOW_WIDTH-FILTERS_WIDTH-4-4))
++		rect		$evalfloat(6+FILTERS_WIDTH+4+.5*(SUBWINDOW_WIDTH-FILTERS_WIDTH-4)-66) $evalfloat(32+16) 132 99 // 4:3, in the middle
+ 		style		WINDOW_STYLE_FILLED
+ 		ownerdraw	UI_NETMAPPREVIEW
+ 		backcolor	0 0 0 .5
+@@ -332,7 +332,7 @@ menuDef {
+ // Columns and sort tabs
+ 
+ #define COLUMN_HEIGHT		194
+-#define SERVERNAME_WIDTH	220
++#define SERVERNAME_WIDTH	(WINDOW_WIDTH-388) // 220 in 4:3
+ #define MAPNAME_WIDTH		88
+ #define PLAYERS_WIDTH		80
+ #define GAMETYPE_WIDTH		48
+@@ -618,7 +618,7 @@ menuDef {
+ 		elementtype		LISTBOX_TEXT
+ 		elementwidth	$evalfloat((SUBWINDOW_WIDTH)-12)
+ 		elementheight	12
+-		columns			7	0 SERVERNAME_WIDTH 38
++		columns			7	0 $evalfloat(SERVERNAME_WIDTH) 38
+ 							$evalfloat(SERVERNAME_WIDTH) MAPNAME_WIDTH 13
+ 							$evalfloat(SERVERNAME_WIDTH+MAPNAME_WIDTH) PLAYERS_WIDTH 13
+ 							$evalfloat(SERVERNAME_WIDTH+MAPNAME_WIDTH+PLAYERS_WIDTH) GAMETYPE_WIDTH 10
+diff --git a/etmain/ui/profile.menu b/etmain/ui/profile.menu
+index 2b7768046..83d7a3c73 100644
+--- a/etmain/ui/profile.menu
++++ b/etmain/ui/profile.menu
+@@ -29,7 +29,7 @@ menuDef {
+ 	itemDef {
+ 		name			"profileList"
+ 		group			GROUP_NAME
+-		rect			6 32 472 386
++		rect			6 32 $evalint(WINDOW_WIDTH-136) 386
+ 		type			ITEM_TYPE_LISTBOX
+ 		textfont		UI_FONT_COURBD_21
+ 		textscale		.2
+@@ -56,13 +56,13 @@ menuDef {
+ 	}
+ 
+ // Buttons //
+-	BUTTON( 484, 32, WINDOW_WIDTH-484-6, 14, _("CREATE"), .24, 11, clearFocus ; open profile_create )
+-	BUTTON( 484, 50, WINDOW_WIDTH-484-6, 14, _("DELETE"), .24, 11, clearFocus ;
++	BUTTON( WINDOW_WIDTH-124, 32, 118, 14, _("CREATE"), .24, 11, clearFocus ; open profile_create )
++	BUTTON( WINDOW_WIDTH-124, 50, 118, 14, _("DELETE"), .24, 11, clearFocus ;
+ 		conditionalscript UIProfileIsActiveProfile 2
+ 		( "open profile_delete_error" )
+ 		( "open profile_delete" ) )
+-	BUTTON( 484, 68, WINDOW_WIDTH-484-6, 14, _("RENAME"), .24, 11, clearFocus ; open profile_rename )
+-	BUTTON( 484, 86, WINDOW_WIDTH-484-6, 14, _("SET AS DEFAULT"), .24, 11,
++	BUTTON( WINDOW_WIDTH-124, 68, 118, 14, _("RENAME"), .24, 11, clearFocus ; open profile_rename )
++	BUTTON( WINDOW_WIDTH-124, 86, 118, 14, _("SET AS DEFAULT"), .24, 11,
+ 		conditionalscript ui_profile 1
+ 		( "uiScript setDefaultProfile" )
+ 		( "open " MENU_NAME ) )
+diff --git a/etmain/ui/profile_create.menu b/etmain/ui/profile_create.menu
+index f43ea57ea..096f9eba2 100644
+--- a/etmain/ui/profile_create.menu
++++ b/etmain/ui/profile_create.menu
+@@ -97,7 +97,7 @@
+ 	MULTIACTION(SUBFULL_WINDOW_X + 4, SUBFULL_WINDOW_Y + 136, (SUBFULL_WINDOW_WIDTH)-8, 10, _("Quality Preset:"), .2, 8, "ui_glPreset", cvarFloatList { "Very Low" 3 "Low" 2 "Normal" 1 "High" 0 }, uiScript update "ui_glPreset", _("Select your initial video quality settings, these can be changed later via the options menu"))
+ 
+ #ifdef ETLEGACY
+-	COMBO(SUBFULL_WINDOW_X + 4, SUBFULL_WINDOW_Y + 150, (SUBFULL_WINDOW_WIDTH)-8, 10, _("Resolution:"), .2, 8, "ui_r_mode", LEGACY_RESOLUTIONS, uiScript glCustom, _("Choose your preferred video resolution, if unsure leave it as the default"))
++	COMBO(SUBFULL_WINDOW_X + 4, SUBFULL_WINDOW_Y + 150, (SUBFULL_WINDOW_WIDTH)-8, 10, _("Resolution:"), .2, 8, "ui_r_mode", LEGACY_RESOLUTIONS_SHORT, uiScript glCustom, _("Choose your preferred video resolution, if unsure leave it as the default"))
+ 	COMBO(SUBFULL_WINDOW_X + 4, SUBFULL_WINDOW_Y + 164, (SUBFULL_WINDOW_WIDTH)-8, 10, _("Display mode:"), .2, 8, "ui_r_windowmode", LEGACY_WINDOWMODES, uiScript glCustom, _("Set your preferred display mode"))
+ #else
+ 	MULTI(SUBFULL_WINDOW_X + 4, SUBFULL_WINDOW_Y + 150, (SUBFULL_WINDOW_WIDTH)-8, 10, _("Resolution:"), .2, 8, "ui_r_mode", VANILLA_RESOLUTIONS, _("Choose your preferred video resolution"))
+diff --git a/etmain/ui/profile_create_initial.menu b/etmain/ui/profile_create_initial.menu
+index ae3e31f0d..e34ad3625 100644
+--- a/etmain/ui/profile_create_initial.menu
++++ b/etmain/ui/profile_create_initial.menu
+@@ -102,7 +102,7 @@ menuDef {
+ 
+ 	MULTIACTION(SUBFULL_WINDOW_X + 4, SUBFULL_WINDOW_Y + 170, (SUBFULL_WINDOW_WIDTH)-8, 10, _("Quality Preset:"), .2, 8, "ui_glPreset", cvarFloatList { "Very Low" 3 "Low" 2 "Normal" 1 "High" 0 }, uiScript update "ui_glPreset", _("Select your initial video quality settings, these can be changed later via the options menu"))
+ #ifdef ETLEGACY
+-	COMBO(SUBFULL_WINDOW_X + 4, SUBFULL_WINDOW_Y + 184, (SUBFULL_WINDOW_WIDTH)-8, 10, _("Resolution:"), .2, 8, "ui_r_mode", LEGACY_RESOLUTIONS, uiScript glCustom, _("Choose your preferred video resolution, if unsure leave it as the default"))
++	COMBO(SUBFULL_WINDOW_X + 4, SUBFULL_WINDOW_Y + 184, (SUBFULL_WINDOW_WIDTH)-8, 10, _("Resolution:"), .2, 8, "ui_r_mode", LEGACY_RESOLUTIONS_SHORT, uiScript glCustom, _("Choose your preferred video resolution, if unsure leave it as the default"))
+ 	COMBO(SUBFULL_WINDOW_X + 4, SUBFULL_WINDOW_Y + 198, (SUBFULL_WINDOW_WIDTH)-8, 10, _("Display Mode:"), .2, 8, "ui_r_windowmode", LEGACY_WINDOWMODES, uiScript glCustom, _("Set your preferred display mode"))
+ #else
+ 	MULTI(SUBFULL_WINDOW_X + 4, SUBFULL_WINDOW_Y + 184, (SUBFULL_WINDOW_WIDTH)-8, 10, _("Resolution:"), .2, 8, "ui_r_mode", VANILLA_RESOLUTIONS,  _("Choose your preferred video resolution"))
+diff --git a/etmain/ui/viewreplay.menu b/etmain/ui/viewreplay.menu
+index 1ab1cf7d3..79fb9b34f 100644
+--- a/etmain/ui/viewreplay.menu
++++ b/etmain/ui/viewreplay.menu
+@@ -37,7 +37,7 @@ menuDef {
+ 	itemDef {
+ 		name			"demoList"
+ 		group			GROUP_NAME
+-		rect			6 32 596 386
++		rect			6 32 $evalint(WINDOW_WIDTH-12) 386
+ 		type			ITEM_TYPE_LISTBOX
+ 		textfont		UI_FONT_COURBD_21
+ 		textstyle		ITEM_TEXTSTYLE_SHADOWED
+@@ -52,7 +52,7 @@ menuDef {
+ 		elementwidth	200
+ 		elementheight	12
+ 		// Let replay names use the available row width instead of the shared 33-char cap.
+-		columns			1 0 590 0
++		columns			1 0 $evalint(WINDOW_WIDTH-18) 0
+ 		visible			1
+ 		tooltip			""
+ 
+diff --git a/src/client/cl_cinematic.c b/src/client/cl_cinematic.c
+index eaf17228a..573fbe4f1 100644
+--- a/src/client/cl_cinematic.c
++++ b/src/client/cl_cinematic.c
+@@ -666,6 +666,13 @@ void SCR_DrawCinematic(void)
+ {
+ 	if (CIN_HandleValid(cls.cinematicHandle))
+ 	{
++		// films are made to fill a 4:3 screen: on any other they keep that shape, with black around them
++		float shape = (float)(cls.glconfig.vidWidth * SCREEN_HEIGHT) / (float)(cls.glconfig.vidHeight * SCREEN_WIDTH);
++		int   w     = shape > 1.f ? (int)(SCREEN_WIDTH / shape + 0.5f) : SCREEN_WIDTH;
++		int   h     = shape < 1.f ? (int)(SCREEN_HEIGHT * shape + 0.5f) : SCREEN_HEIGHT;
++
++		SCR_FillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, colorBlack);
++		CIN_SetExtents(cls.cinematicHandle, (SCREEN_WIDTH - w) / 2, (SCREEN_HEIGHT - h) / 2, w, h);
+ 		CIN_DrawCinematic(cls.cinematicHandle);
+ 	}
+ }
+diff --git a/src/client/cl_main.c b/src/client/cl_main.c
+index 6ff0dc0e5..a3d3ce9ea 100644
+--- a/src/client/cl_main.c
++++ b/src/client/cl_main.c
+@@ -3109,6 +3109,7 @@ void CL_InitRef(void)
+ 
+ 	ri.FS_ReadFile     = FS_ReadFile;
+ 	ri.FS_FreeFile     = FS_FreeFile;
++	ri.FS_ReadHdFile   = FS_ReadHdFile;
+ 	ri.FS_WriteFile    = FS_WriteFile;
+ 	ri.FS_FreeFileList = FS_FreeFileList;
+ 	ri.FS_ListFiles    = FS_ListFiles;
+diff --git a/src/client/cl_scrn.c b/src/client/cl_scrn.c
+index f26b96a08..981f78ec2 100644
+--- a/src/client/cl_scrn.c
++++ b/src/client/cl_scrn.c
+@@ -43,6 +43,7 @@ cvar_t        *cl_graphheight;
+ cvar_t        *cl_graphscale;
+ cvar_t        *cl_graphshift;
+ static cvar_t *r_debugShader;
++static cvar_t *cl_showFPS;
+ 
+ /**
+  * @brief Adjusted for resolution and screen aspect ratio
+@@ -378,6 +379,7 @@ void SCR_Init(void)
+ 	cl_graphscale  = Cvar_Get("graphscale", "1", 0);
+ 	cl_graphshift  = Cvar_Get("graphshift", "0", 0);
+ 	r_debugShader  = Cvar_Get("r_debugShader", "0", CVAR_CHEAT);
++	cl_showFPS = Cvar_GetAndDescribe("cl_showFPS", "0", CVAR_ARCHIVE, "Show the frames a second and the longest time between two of them");
+ 
+ 	scr_initialized = qtrue;
+ }
+@@ -482,6 +484,51 @@ static void SCR_DrawDebugShaderName(void)
+ 	SCR_DrawSmallString(x, (SMALLCHAR_HEIGHT), shaderName, colorWhite, qfalse, qfalse);
+ }
+ 
++/**
++ * @brief The frames of the last second and the longest time between two of them, at the top in the middle. The mod's own
++ * counter is only in its HUD editor and shows an average, which hides every hitch.
++ */
++static void SCR_DrawFPS(void)
++{
++	static int64_t last, second;
++	static int     frames, longest;
++	static char    text[48];
++	int64_t        now = Sys_Microseconds();
++	int            charWidth = smallCharWidth, charHeight = smallCharHeight;
++
++	if (!cl_showFPS->integer)
++	{
++		last = 0;
++		return;
++	}
++	if (now - last > 2000000) // switched on just now, or a map was loaded
++	{
++		second  = now;
++		frames  = longest = 0;
++		text[0] = 0;
++	}
++	else
++	{
++		frames++;
++		longest = MAX(longest, (int)(now - last));
++		if (now - second >= 1000000)
++		{
++			Com_sprintf(text, sizeof(text), "%.0f FPS  longest %.1f ms", frames * 1000000.0 / (now - second), longest / 1000.0);
++			second = now;
++			frames = longest = 0;
++		}
++	}
++	last = now;
++
++	// the console's letters, but as large on every screen
++	smallCharHeight = MAX(charHeight, cls.glconfig.vidHeight / 60);
++	smallCharWidth  = smallCharHeight / 2;
++	SCR_DrawStringExt((cls.glconfig.vidWidth - Q_PrintStrlen(text) * smallCharWidth) / 2, smallCharHeight / 4, smallCharWidth, smallCharHeight,
++	                  text, colorWhite, qfalse, qfalse, qtrue, qtrue);
++	smallCharWidth  = charWidth;
++	smallCharHeight = charHeight;
++}
++
+ /**
+  * @brief SCR_DrawScreenField
+  */
+@@ -559,6 +606,7 @@ void SCR_DrawScreenField(void)
+ 	{
+ 		SCR_DrawDebugGraph();
+ 	}
++	SCR_DrawFPS();
+ }
+ 
+ /**
+diff --git a/src/game/g_cvars.c b/src/game/g_cvars.c
+index eb66d256a..ef064e4fa 100644
+--- a/src/game/g_cvars.c
++++ b/src/game/g_cvars.c
+@@ -78,6 +78,7 @@ vmCvar_t g_warmup;
+ vmCvar_t g_nextTimeLimit;
+ 
+ vmCvar_t g_userTimeLimit;
++vmCvar_t g_userGravity; ///< for every map in place of its own, 0 = the map decides
+ vmCvar_t g_userAlliedRespawnTime;
+ vmCvar_t g_userAxisRespawnTime;
+ vmCvar_t g_currentRound;
+@@ -412,6 +413,7 @@ cvarTable_t gameCvarTable[] =
+ 
+ 	{ &g_noTeamSwitching,                 "g_noTeamSwitching",                 "0",                          CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+ 
++	{ &g_userGravity,                     "g_userGravity",                     "0",                          0,                                               0, qfalse, qfalse },
+ 	{ &g_userTimeLimit,                   "g_userTimeLimit",                   "0",                          0,                                               0, qfalse, qtrue  },
+ 	{ &g_userAlliedRespawnTime,           "g_userAlliedRespawnTime",           "0",                          0,                                               0, qfalse, qtrue  },
+ 	{ &g_userAxisRespawnTime,             "g_userAxisRespawnTime",             "0",                          0,                                               0, qfalse, qtrue  },
+diff --git a/src/game/g_cvars.h b/src/game/g_cvars.h
+index a4b0beeef..bd1608d43 100644
+--- a/src/game/g_cvars.h
++++ b/src/game/g_cvars.h
+@@ -144,6 +144,7 @@ extern vmCvar_t g_lms_followTeamOnly;
+ extern vmCvar_t g_nextTimeLimit;
+ 
+ extern vmCvar_t g_userTimeLimit;
++extern vmCvar_t g_userGravity;
+ extern vmCvar_t g_userAlliedRespawnTime;
+ extern vmCvar_t g_userAxisRespawnTime;
+ extern vmCvar_t g_currentRound;
+diff --git a/src/game/g_main.c b/src/game/g_main.c
+index 9791cb63b..7df847e14 100644
+--- a/src/game/g_main.c
++++ b/src/game/g_main.c
+@@ -1913,6 +1913,22 @@ void G_ShutdownGame(int restart)
+ #ifdef FEATURE_DBMS
+ 	if (level.database.initialized)
+ 	{
++#ifdef FEATURE_XPSAVE
++		// a map changed in the middle of a round never comes to LogExit: keep what was earned until now
++		if (!restart && !level.intermissiontime && g_xpSave.integer &&
++		    (g_gametype.integer == GT_WOLF || g_gametype.integer == GT_WOLF_MAPVOTE))
++		{
++			int i;
++
++			for (i = 0; i < level.numConnectedClients; i++)
++			{
++				if (g_entities[level.sortedClients[i]].inuse)
++				{
++					G_XPSave_Store(g_entities[level.sortedClients[i]].client);
++				}
++			}
++		}
++#endif
+ 		// deinitialize db at the last moment to ensure bots/players connecting
+ 		// after intermission but before next map is loaded still have db access
+ 		G_DB_DeInit();
+diff --git a/src/game/g_spawn.c b/src/game/g_spawn.c
+index 7cbaf53d9..7f11e7e70 100644
+--- a/src/game/g_spawn.c
++++ b/src/game/g_spawn.c
+@@ -987,7 +987,7 @@ void SP_worldspawn(void)
+ 	trap_SetConfigstring(CS_MOTD, g_motd.string);       // message of the day
+ 
+ 	G_SpawnString("gravity", "800", &s);
+-	trap_Cvar_Set("g_gravity", s);
++	trap_Cvar_Set("g_gravity", g_userGravity.integer > 0 ? g_userGravity.string : s);
+ 
+ 	G_SpawnString("spawnflags", "0", &s);
+ 	g_entities[ENTITYNUM_WORLD].spawnflags   = Q_atoi(s);
+diff --git a/src/qcommon/files.c b/src/qcommon/files.c
+index 285a7af8a..7895f273a 100644
+--- a/src/qcommon/files.c
++++ b/src/qcommon/files.c
+@@ -384,6 +384,32 @@ qboolean FS_Initialized(void)
+ 	return (fs_searchpaths != NULL);
+ }
+ 
++qboolean FS_IsExt(const char *fileName, const char *ext, int namelen);
++qboolean FS_PakIsPure(pack_t *pack);
++
++/**
++ * @brief A pack of HD pictures (hd_*.pk3): each player's own business, so a server neither sees nor forbids it.
++ * It may be a texture pack made for the original game, only renamed: its pictures are used and nothing else in it, no
++ * shaders and no menus, and they only stand in for a picture that was itself read by the rules (see R_LoadHdImage).
++ */
++static qboolean fs_hdRead = qfalse; ///< FS_ReadHdFile is reading
++
++static qboolean FS_PakIsHd(const pack_t *pack)
++{
++	return !Q_stricmpn(pack->pakBasename, "hd_", 3);
++}
++
++static qboolean FS_PakIsPureFor(pack_t *pack, const char *fileName)
++{
++	int len = (int)strlen(fileName);
++
++	if (FS_PakIsHd(pack))
++	{
++		return (fs_hdRead || !Q_stricmpn(fileName, "hd/", 3)) && (FS_IsExt(fileName, ".jpg", len) || FS_IsExt(fileName, ".png", len) || FS_IsExt(fileName, ".tga", len));
++	}
++	return FS_PakIsPure(pack);
++}
++
+ /**
+  * @brief FS_PakIsPure
+  * @param[in] pack
+@@ -391,6 +417,10 @@ qboolean FS_Initialized(void)
+  */
+ qboolean FS_PakIsPure(pack_t *pack)
+ {
++	if (FS_PakIsHd(pack))
++	{
++		return qfalse;
++	}
+ 	if (fs_numServerPaks)
+ 	{
+ 		int i;
+@@ -1671,7 +1701,7 @@ long FS_FOpenFileReadDir(const char *fileName, searchpath_t *search, fileHandle_
+ 			qboolean includeCampaignFiles = (Cvar_VariableIntegerValue("g_gametype") == 4);
+ 
+ 			// disregard if it doesn't match one of the allowed pure pak files
+-			if (!unpure && !FS_PakIsPure(search->pack))
++			if ((!unpure || FS_PakIsHd(search->pack)) && !FS_PakIsPureFor(search->pack, fileName))
+ 			{
+ 				*file = 0;
+ 				return -1;
+@@ -1694,7 +1724,7 @@ long FS_FOpenFileReadDir(const char *fileName, searchpath_t *search, fileHandle_
+ 					// from every pk3 file..
+ 					len = strlen(fileName);
+ 
+-					if (!(pak->referenced & FS_GENERAL_REF))
++					if (!(pak->referenced & FS_GENERAL_REF) && !FS_PakIsHd(pak))
+ 					{
+ 						// blacklist
+ 						if (!FS_IsExt(fileName, ".shader", len) &&
+@@ -1941,7 +1971,7 @@ int FS_FilePakChecksum(const char *fileName)
+ 		if (search->pack)
+ 		{
+ 			// the existence check doesn't mark the pk3 file as referenced
+-			if ((unpure || FS_PakIsPure(search->pack)) && FS_FOpenFileReadDir(fileName, search, NULL, qfalse, unpure) > 0)
++			if (((unpure && !FS_PakIsHd(search->pack)) || FS_PakIsPureFor(search->pack, fileName)) && FS_FOpenFileReadDir(fileName, search, NULL, qfalse, unpure) > 0)
+ 			{
+ 				return search->pack->checksum;
+ 			}
+@@ -2538,6 +2568,59 @@ CONVENIENCE FUNCTIONS FOR ENTIRE FILES
+ ======================================================================================
+ */
+ 
++/**
++ * @brief Reads a picture out of the player's HD packs, if the picture it stands in for is the original game's own:
++ * a map that brings a picture of the same name keeps it.
++ * @param[in] fileName  the picture in the HD pack
++ * @param[in] original  the file that the game itself would use
++ * @param[out] buffer   to be freed with FS_FreeFile
++ * @return size, or 0
++ */
++int FS_ReadHdFile(const char *fileName, const char *original, void **buffer)
++{
++	searchpath_t *search;
++	fileHandle_t f;
++	long         len;
++	byte         *buf;
++
++	*buffer = NULL;
++	for (search = fs_searchpaths; search; search = search->next)
++	{
++		if (search->pack && FS_PakIsPure(search->pack) && FS_FOpenFileReadDir(original, search, NULL, qfalse, qfalse) > 0)
++		{
++			break;
++		}
++	}
++	if (!search || Q_stricmp(search->pack->pakGamename, BASEGAME)
++	    || (Q_stricmp(search->pack->pakBasename, "pak0") && Q_stricmp(search->pack->pakBasename, "pak1") && Q_stricmp(search->pack->pakBasename, "pak2")))
++	{
++		return 0;
++	}
++
++	fs_hdRead = qtrue;
++	for (search = fs_searchpaths; search; search = search->next)
++	{
++		if (!search->pack || !FS_PakIsHd(search->pack))
++		{
++			continue;
++		}
++		len = FS_FOpenFileReadDir(fileName, search, &f, qfalse, qfalse);
++		if (len > 0 && f)
++		{
++			fs_hdRead = qfalse;
++			buf       = Hunk_AllocateTempMemory(len + 1);
++			FS_Read(buf, len, f);
++			buf[len] = 0;
++			FS_FCloseFile(f);
++			fs_loadStack++;
++			*buffer = buf;
++			return (int)len;
++		}
++	}
++	fs_hdRead = qfalse;
++	return 0;
++}
++
+ /**
+  * @brief FS_FileIsInPAK
+  * @param[in] fileName
+@@ -4705,7 +4788,7 @@ const char *FS_LoadedPakChecksums(void)
+ 	for (search = fs_searchpaths ; search ; search = search->next)
+ 	{
+ 		// is the element a pak file?
+-		if (!search->pack)
++		if (!search->pack || FS_PakIsHd(search->pack))
+ 		{
+ 			continue;
+ 		}
+@@ -4738,7 +4821,7 @@ const char *FS_LoadedPakNames(void)
+ 	for (search = fs_searchpaths ; search ; search = search->next)
+ 	{
+ 		// is the element a pak file?
+-		if (!search->pack)
++		if (!search->pack || FS_PakIsHd(search->pack))
+ 		{
+ 			continue;
+ 		}
+@@ -4774,7 +4857,7 @@ const char *FS_LoadedPakPureChecksums(void)
+ 	for (search = fs_searchpaths ; search ; search = search->next)
+ 	{
+ 		// is the element a pak file?
+-		if (!search->pack)
++		if (!search->pack || FS_PakIsHd(search->pack))
+ 		{
+ 			continue;
+ 		}
+diff --git a/src/qcommon/qcommon.h b/src/qcommon/qcommon.h
+index 2a568125b..f5d4f3484 100644
+--- a/src/qcommon/qcommon.h
++++ b/src/qcommon/qcommon.h
+@@ -868,6 +868,7 @@ fileHandle_t FS_SV_FOpenFileWrite(const char *fileName);
+ long FS_SV_FOpenFileRead(const char *fileName, fileHandle_t *fp);
+ void FS_SV_Rename(const char *from, const char *to);
+ long FS_FOpenFileRead(const char *fileName, fileHandle_t *file, qboolean uniqueFILE);
++int FS_ReadHdFile(const char *fileName, const char *original, void **buffer);
+ long FS_FOpenFileReadFullDir(const char *fullFileName, fileHandle_t *file);
+ 
+ /*
+diff --git a/src/renderer/tr_image.c b/src/renderer/tr_image.c
+index d2c9671e4..025ff9669 100644
+--- a/src/renderer/tr_image.c
++++ b/src/renderer/tr_image.c
+@@ -1048,7 +1048,8 @@ void R_LoadImage(const char *name, byte **pic, int *width, int *height)
+ 			}
+ 
+ 			// Load
+-			loaderRet = imageLoaders[i].ImageLoader(&data, pic, width, height, 0xFF);
++			loaderRet = R_LoadHdImage(&data, pic, width, height)
++			            || imageLoaders[i].ImageLoader(&data, pic, width, height, 0xFF);
+ 
+ 			// free the file data
+ 			ri.FS_FreeFile(data.buffer.v);
+diff --git a/src/renderer_vk/tr_image.c b/src/renderer_vk/tr_image.c
+index d18d16324..c855462d8 100644
+--- a/src/renderer_vk/tr_image.c
++++ b/src/renderer_vk/tr_image.c
+@@ -952,7 +952,8 @@ void R_LoadImage(const char *name, byte **pic, int *width, int *height)
+ 			}
+ 
+ 			// Load
+-			loaderRet = imageLoaders[i].ImageLoader(&data, pic, width, height, 0xFF);
++			loaderRet = R_LoadHdImage(&data, pic, width, height)
++			            || imageLoaders[i].ImageLoader(&data, pic, width, height, 0xFF);
+ 
+ 			// free the file data
+ 			ri.FS_FreeFile(data.buffer.v);
+diff --git a/src/renderercommon/tr_common.c b/src/renderercommon/tr_common.c
+index abe6d4563..ba9acbdb2 100644
+--- a/src/renderercommon/tr_common.c
++++ b/src/renderercommon/tr_common.c
+@@ -54,6 +54,153 @@ imageExtToLoaderMap_t imageLoaders[] =
+ 
+ int numImageLoaders = sizeof(imageLoaders) / sizeof(imageLoaders[0]);
+ 
++/**
++ * @brief Loads a picture by its extension: jpg, png or tga
++ */
++static qboolean R_LoadByExtension(imageData_t *data, byte **pic, int *width, int *height)
++{
++	const char *dot = strrchr(data->name, '.');
++
++	return (dot && !Q_stricmp(dot, ".png")) ? R_LoadPNG(data, pic, width, height, 0xFF)
++	       : (dot && !Q_stricmp(dot, ".tga")) ? R_LoadTGA(data, pic, width, height, 0xFF)
++	       : R_LoadJPG(data, pic, width, height, 0xFF);
++}
++
++/**
++ * @brief Mean brightness of what can be seen of a picture, 0 to 255
++ */
++static float R_MeanBrightness(const byte *pic, int count)
++{
++	double sum = 0, weight = 0;
++	int    i;
++
++	for (i = 0; i < count; i++, pic += 4)
++	{
++		sum    += (pic[0] * 0.299 + pic[1] * 0.587 + pic[2] * 0.114) * pic[3];
++		weight += pic[3];
++	}
++	return weight > 0 ? (float)(sum / weight) : 0.f;
++}
++
++/**
++ * @brief The HD picture that belongs to a picture file, if the player has one: hd/CRC_SIZE.jpg (or .png) in etmain/hd_*.pk3,
++ * named after the content of the original. So a map that brings a picture of its own never gets a wrong one,
++ * whatever its name; tools/make_hd.py makes such packs from the player's own game files. A texture pack made for the
++ * original game works too, renamed to hd_*.pk3: there the name decides (see FS_ReadHdFile). Such a pack changes the world
++ * and its models only: another map of Europe on the loading screen has the game's pins in the wrong places.
++ * r_hdTextures: 0 off, 1 as the pack has them, 2 as bright as the original (a pack may be so dark that players vanish).
++ *
++ * @param[in] orig the original file as it was read
++ * @return qfalse: none, use the original
++ */
++qboolean R_LoadHdImage(const imageData_t *orig, byte **pic, int *width, int *height)
++{
++	static unsigned int table[256];
++	static const char   *ext[] = { "jpg", "png", "tga", "jpg", "png" };
++	unsigned int        crc    = 0xffffffffu;
++	int                 i, k, mode = ri.Cvar_Get("r_hdTextures", "2", CVAR_ARCHIVE | CVAR_LATCH)->integer;
++	float               bright = 0.f;
++
++	if (!mode)
++	{
++		return qfalse;
++	}
++	if (!table[1])
++	{
++		for (i = 0; i < 256; i++)
++		{
++			unsigned int c = i;
++
++			for (k = 0; k < 8; k++)
++			{
++				c = (c & 1) ? (c >> 1) ^ 0xedb88320u : c >> 1;
++			}
++			table[i] = c;
++		}
++	}
++	for (i = 0; i < orig->size; i++) // CRC-32 as in a zip file
++	{
++		crc = table[(crc ^ orig->buffer.b[i]) & 255] ^ (crc >> 8);
++	}
++	crc ^= 0xffffffffu;
++
++	for (i = 0; i < 5; i++)
++	{
++		char        name[MAX_QPATH];
++		imageData_t data = { 0, name, { NULL } };
++		qboolean    ok;
++
++		if (i < 2) // made for this very picture
++		{
++			Com_sprintf(name, sizeof(name), "hd/%08x_%d.%s", crc, orig->size, ext[i]);
++			if (ri.FS_FOpenFileRead(name, NULL, qfalse) <= 0)
++			{
++				continue;
++			}
++			data.size = ri.FS_ReadFile(name, &data.buffer.v);
++		}
++		else // a pack made for the original game: the same name
++		{
++			if (Q_stricmpn(orig->name, "textures/", 9) && Q_stricmpn(orig->name, "models/", 7) && Q_stricmpn(orig->name, "sprites/", 8))
++			{
++				break;
++			}
++			COM_StripExtension(orig->name, name, sizeof(name));
++			Q_strcat(name, sizeof(name), va(".%s", ext[i]));
++			data.size = ri.FS_ReadHdFile(name, orig->name, &data.buffer.v);
++		}
++		if (!data.buffer.b || data.size <= 0)
++		{
++			continue;
++		}
++		if (mode == 2 && i >= 2) // the original first: the loaders share one buffer
++		{
++			imageData_t old = *orig;
++
++			bright = R_LoadByExtension(&old, pic, width, height) && *pic ? R_MeanBrightness(*pic, *width * *height) : 0.f;
++			*pic   = NULL;
++		}
++		ok = R_LoadByExtension(&data, pic, width, height);
++		ri.FS_FreeFile(data.buffer.v);
++		if (ok && *pic)
++		{
++			// what was solid stays solid: no pack of see-through walls
++			const char *dot = strrchr(orig->name, '.');
++
++			if (dot && (!Q_stricmp(dot, ".jpg") || (!Q_stricmp(dot, ".tga") && orig->size > 18 && orig->buffer.b[16] == 24)))
++			{
++				for (k = 0; k < *width * *height; k++)
++				{
++					(*pic)[k * 4 + 3] = 255;
++				}
++			}
++			if (bright > 0.f)
++			{
++				float now  = R_MeanBrightness(*pic, *width * *height);
++				float gain = now > 0.f ? Com_Clamp(0.5f, 3.f, bright / now) : 1.f;
++				byte  to[256];
++
++				for (k = 0; k < 256; k++) // highlights bend instead of being cut off
++				{
++					float v = k * gain;
++
++					to[k] = (byte)(v <= 200.f ? v : 200.f + 55.f * (1.f - exp(-(v - 200.f) / 55.f)));
++				}
++				for (k = 0; k < *width * *height * 4; k++)
++				{
++					if ((k & 3) != 3)
++					{
++						(*pic)[k] = to[(*pic)[k]];
++					}
++				}
++			}
++			return qtrue;
++		}
++		*pic = NULL;
++	}
++	return qfalse;
++}
++
+ /**
+  * @brief Workaround for ri.Printf's 1024 characters buffer limit.
+  * @param[in] string
+diff --git a/src/renderercommon/tr_common.h b/src/renderercommon/tr_common.h
+index 54c3a5a6a..f65f198db 100644
+--- a/src/renderercommon/tr_common.h
++++ b/src/renderercommon/tr_common.h
+@@ -172,6 +172,8 @@ typedef struct
+ 
+ extern imageExtToLoaderMap_t imageLoaders[];
+ extern int                   numImageLoaders;
++
++qboolean R_LoadHdImage(const imageData_t *orig, byte **pic, int *width, int *height);
+ /*
+ =============================================================
+ IMAGE LOADERS
+diff --git a/src/renderercommon/tr_public.h b/src/renderercommon/tr_public.h
+index e81da6ad4..938132b96 100644
+--- a/src/renderercommon/tr_public.h
++++ b/src/renderercommon/tr_public.h
+@@ -37,7 +37,7 @@
+ 
+ #include "tr_types.h"
+ 
+-#define REF_API_VERSION     11
++#define REF_API_VERSION     12
+ 
+ #ifdef FEATURE_PNG
+ #include "zlib.h"
+@@ -275,6 +275,9 @@ typedef struct
+ 	/// not be loaded); the renderer resolves every other entry point from it
+ 	void *(*VKimp_GetInstanceProcAddr)(void);
+ 
++	/// a picture of the player's HD packs in place of an original one
++	int (*FS_ReadHdFile)(const char *fileName, const char *original, void **buffer);
++
+ } refimport_t;
+ 
+ /// this is the only function actually exported at the linker level
+diff --git a/src/sdl/sdl_glimp.c b/src/sdl/sdl_glimp.c
+index d486cfad3..aa7ca1fc0 100644
+--- a/src/sdl/sdl_glimp.c
++++ b/src/sdl/sdl_glimp.c
+@@ -127,6 +127,12 @@ vidmode_t glimp_vidModes[] =        // keep in sync with LEGACY_RESOLUTIONS
+ 	{ "Mode 18: 2560x1440 (16:9)",  2560, 1440, 1 },
+ 	{ "Mode 19: 2560x1600 (16:10)", 2560, 1600, 1 },
+ 	{ "Mode 20: 3840x2160 (16:9)",  3840, 2160, 1 },
++	{ "Mode 21: 1280x720 (16:9)",   1280, 720,  1 },
++	{ "Mode 22: 1280x800 (16:10)",  1280, 800,  1 },
++	{ "Mode 23: 1600x900 (16:9)",   1600, 900,  1 },
++	{ "Mode 24: 2560x1080 (21:9)",  2560, 1080, 1 },
++	{ "Mode 25: 3440x1440 (21:9)",  3440, 1440, 1 },
++	{ "Mode 26: 3840x1600 (21:9)",  3840, 1600, 1 },
+ };
+ static int s_numVidModes = ARRAY_LEN(glimp_vidModes);
+ 
+diff --git a/src/server/sv_ccmds.c b/src/server/sv_ccmds.c
+index f87dc5ec7..f832cdfb4 100644
+--- a/src/server/sv_ccmds.c
++++ b/src/server/sv_ccmds.c
+@@ -121,6 +121,11 @@ static void SV_Map_f(void)
+ 	// a typo at the server console won't end the game
+ 	Com_sprintf(expanded, sizeof(expanded), "maps/%s.bsp", map);
+ 	if (FS_ReadFile(expanded, NULL) <= 0)
++	{
++		// it may have been put into the folder after the last map was loaded: look again
++		FS_Restart(sv.checksumFeed);
++	}
++	if (FS_ReadFile(expanded, NULL) <= 0)
+ 	{
+ 		Com_Printf("Can't find map %s\n", expanded);
+ 		return;
+diff --git a/src/ui/ui_atoms.c b/src/ui/ui_atoms.c
+index 763152af1..7a7b34103 100644
+--- a/src/ui/ui_atoms.c
++++ b/src/ui/ui_atoms.c
+@@ -137,6 +137,22 @@ static void UI_ShowMenu_f(void)
+ {
+ 	char *menu_name;
+ 
++	if (!Q_stricmp(UI_Argv(1), "only")) // show_menu only MENU: with nothing else open, for pictures of the menus; a server turns "developer" off
++	{
++		int i;
++
++		for (i = 0; i < menuCount; i++) // not Menus_CloseAll: closing scripts open other menus
++		{
++			if (Q_stricmpn(Menus[i].window.name, "background", 10))
++			{
++				Menus[i].window.flags &= ~(WINDOW_HASFOCUS | WINDOW_VISIBLE | WINDOW_MOUSEOVER);
++			}
++		}
++		trap_Key_SetCatcher(trap_Key_GetCatcher() | KEYCATCH_UI);
++		Menus_OpenByName(UI_Argv(2));
++		return;
++	}
++
+ 	if (!DC->getCVarValue("developer"))
+ 	{
+ 		Com_Printf("You need to enable developer mod to use this command\n");
+diff --git a/src/ui/ui_main.c b/src/ui/ui_main.c
+index 6a7457396..0f282f6b1 100644
+--- a/src/ui/ui_main.c
++++ b/src/ui/ui_main.c
+@@ -1506,6 +1506,7 @@ void UI_LoadMenus(const char *menuFile, qboolean reset)
+ #endif
+ 	trap_PC_AddGlobalDefine(va("__WINDOW_WIDTH %f", (uiInfo.uiDC.glconfig.windowAspect / RATIO43) * 640));
+ 	trap_PC_AddGlobalDefine("__WINDOW_HEIGHT 480");
++	trap_PC_AddGlobalDefine(va("__MENU_WIDTH %i", Cui_MenuWidth()));
+ 
+ 	handle = trap_PC_LoadSource(menuFile);
+ 	if (!handle)
+diff --git a/src/ui/ui_menu.c b/src/ui/ui_menu.c
+index dd5945553..924c78d07 100644
+--- a/src/ui/ui_menu.c
++++ b/src/ui/ui_menu.c
+@@ -380,7 +380,12 @@ void Menu_UpdatePosition(menuDef_t *menu)
+ 
+ 	r              = &menu->window.rect;
+ 	fullscreenMenu = (r->x == 0.f && r->y == 0.f && r->w == SCREEN_WIDTH && r->h == SCREEN_HEIGHT);
+-	centered       = (r->x == 16.f && r->w == 608.f);
++	centered       = (r->x == 16.f && r->w == (float)Cui_MenuWidth());
++	if (centered)
++	{
++		// the space beside a menu window that is wider than 608
++		xoffset -= (r->w - 608.f) * 0.5f;
++	}
+ 
+ 	// add offset to windows
+ 	if (centered)
+diff --git a/src/ui/ui_shared.c b/src/ui/ui_shared.c
+index 246f3a722..e305e9622 100644
+--- a/src/ui/ui_shared.c
++++ b/src/ui/ui_shared.c
+@@ -116,6 +116,20 @@ float Cui_WideXoffset(void)
+ 	return (DC->glconfig.windowAspect <= RATIO43) ? 0.0f : ((640.0f * (DC->glconfig.windowAspect * RPRATIO43)) - 640.0f) * 0.5f;
+ }
+ 
++/**
++ * @brief Width of the menu window: the screen's, up to 16:9 (wider ones keep that, in the middle). 608 in 4:3.
++ */
++int Cui_MenuWidth(void)
++{
++	float aspect = DC->glconfig.windowAspect;
++
++	if (aspect <= RATIO43)
++	{
++		return 608;
++	}
++	return (int)(640.0f * RPRATIO43 * MIN(aspect, 16.0f / 9.0f)) - 32;
++}
++
+ /**
+  * @brief UI_Alloc
+  * @param[in] size
+diff --git a/src/ui/ui_shared.h b/src/ui/ui_shared.h
+index f6cabe121..c18a3129e 100644
+--- a/src/ui/ui_shared.h
++++ b/src/ui/ui_shared.h
+@@ -799,6 +799,7 @@ void AdjustFrom640(float *x, float *y, float *w, float *h);
+ void Cui_WideRect(rectDef_t *rect);
+ float Cui_WideX(float x);
+ float Cui_WideXoffset(void);
++int Cui_MenuWidth(void);
+ void C_PanelButtonsSetup(panel_button_t **buttons, float xoffset);      // called from UI & CGAME
+ 
+ void RegisterSharedFonts(void);
