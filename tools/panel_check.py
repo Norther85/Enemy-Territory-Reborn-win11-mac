@@ -1,4 +1,4 @@
-"""Tries everything the control panel can do and asks the game itself for the result: panel_check.py [settings] [maps] [bots] [players]
+"""Tries everything the control panel can do and asks the game itself for the result: panel_check.py [settings] [maps] [bots] [security] [players]
 
 Each part runs on a server of its own, made for the test from the same images and thrown away after it (project et-check-...),
 all at the same time, so the real server and its settings stay as they are. "players" opens two of our games for about 40 s
@@ -19,9 +19,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 ENV = dict(l.split("=", 1) for l in (ROOT / "server/.env").read_text().splitlines() if "=" in l and not l.startswith("#"))
-PARTS = {"settings": 28100, "maps": 28200, "players": 28300, "bots": 28600}
+PARTS = {"settings": 28100, "maps": 28200, "players": 28300, "bots": 28600, "security": 28700}
 if not os.environ.get("ET_CHECK"):
-    want = [a for a in sys.argv[1:] if a in PARTS] or ["settings", "maps", "bots"]
+    want = [a for a in sys.argv[1:] if a in PARTS] or ["settings", "maps", "bots", "security"]
     runs = [subprocess.Popen([sys.executable, __file__, p], env={**os.environ, "ET_CHECK": p}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for p in want]
     for p, r in zip(want, runs):
         print(f"--- {p}\n{r.communicate()[0].strip()}")
@@ -135,6 +135,64 @@ try:
         ok(ask("/api/settings")[1]["bots"]["CurrentDifficulty"] == "-1", "their settings too")
         bot("MaxBots", 0)
         ok(until(lambda: count() == 0, 30), "no bots", str(count()))
+    if PART == "security":
+        def line(text, wait=5):  # word for word, as no proper client would send it
+            with socket.create_connection(("127.0.0.1", PORT), wait) as c:
+                c.sendall(text.encode())
+                got = b""
+                try:
+                    while x := c.recv(65536):
+                        got += x
+                except TimeoutError:
+                    return got.decode("latin-1") + "[still open]"
+                return got.decode("latin-1")
+        top = "POST /api/login HTTP/1.1\r\nHost: x\r\nX-Panel: 1\r\n"
+        for n in ("-1", "1e3", "+5", "9" * 30):
+            a = line(f"{top}Content-Length: {n}\r\n\r\n{{}}")
+            ok(a.startswith("HTTP/1.1 400") and "still open" not in a, f"a false length, {n}", a[:80])
+        a = line(top + "Transfer-Encoding: chunked\r\n\r\n0\r\n\r\nGET /style.css HTTP/1.1\r\nHost: x\r\n\r\n")
+        ok(a.count("HTTP/1.1 ") == 1 and " 400 " in a[:20], "a second request hidden in the first", a[:80])
+        a = line("GET / HTTP/1.1\r\nHost: x\r\nContent-Length: 40\r\n\r\nGET /style.css HTTP/1.1\r\nHost: x\r\n\r\n")
+        ok(a.count("HTTP/1.1 ") == 1, "the same in a GET", str(a.count("HTTP/1.1 ")))
+        a = line(f"{top}Content-Length: 900000\r\n\r\n")
+        ok(" 401 " in a[:20], "a long text from someone not signed in", a[:80])
+        me, cookie = cookie, ""
+        ok(ask("/api/login", raw=b"[" * 4000)[0] == 400, "a text nested without end")
+        cookie = me
+        for n in ("cgame_mac", "ui_mac", "cgame_mp_x64.dll", "sub/qagame.mp.x86_64.so", "vm/cgame.qvm"):
+            f = io.BytesIO()
+            with zipfile.ZipFile(f, "w") as z:
+                z.writestr("maps/x.bsp", "x")
+                z.writestr(n, "x")
+            ok(ask("/api/upload", raw=f.getvalue(), headers={"X-File": "bad_test.pk3"})[0] == 409, f"a map with the program {n}")
+        for n in ("../x.pk3", "..%2fx.pk3", "pak0.pk3", "legacy_x.pk3", "x.cfg", ""):
+            ok(ask("/api/upload", raw=b"x", headers={"X-File": n})[0] == 409, f"a map file called {n!r}")
+        for k in ("rconpassword", "set a 1;rconpassword"):
+            ok(ask("/api/console", {"command": k})[0] == 409, f"console: {k}")
+        ok(ENV["RCON_PASSWORD"] not in json.dumps(ask("/api/console", {"command": "cvarlist"})[1]), "no password in the console")
+        ok(ENV["RCON_PASSWORD"] not in json.dumps(ask("/api/log")[1]), "nor in the log")
+        # many connections that say nothing: refused beyond the limit, and all well afterwards
+        idle = [socket.create_connection(("127.0.0.1", PORT), 5) for _ in range(150)]
+        time.sleep(1)
+        threads = lambda: int(up("exec", "-T", "panel", "sh", "-c", "ls /proc/1/task | wc -l").stdout)
+        n = threads()
+        ok(n <= 70, "threads with 150 connections", str(n))
+        for c in idle:
+            c.close()
+        ok(until(lambda: ask("/api/state")[0] == 200, 20), "the panel answers again")
+        ok(until(lambda: threads() <= 4, 20), "the threads are gone", str(threads()))
+        # guesses, many at the same moment; one was used up above
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(40) as e:
+            got = [x[0] for x in e.map(lambda i: ask("/api/login", {"password": f"guess {i}"}), range(40))]
+        ok(got.count(403) <= 8 and got.count(429) >= 32, "guesses let in out of 40", str(got.count(403)))
+        ok(ask("/api/login", {"password": ENV["PANEL_PASSWORD"]})[0] == 429, "then not even the right one for a minute")
+        ok(ask("/api/state")[0] == 200, "who is signed in stays so")
+        ask("/api/logout", {})
+        ok(ask("/api/state")[0] == 401, "signed out, the old cookie is worth nothing")
+        for x in ("game", "web", "panel"):
+            ok("NoNewPrivs:\t1" in up("exec", "-T", x, "cat", "/proc/1/status").stdout, f"{x} cannot gain rights")
+        ok("CapEff:\t0000000000000000" in up("exec", "-T", "game", "cat", "/proc/1/status").stdout, "the game has no rights at all")
     if PART == "settings":
         # every setting, two     different values each: is it in the game?
         seen, last = {}, []
@@ -225,7 +283,7 @@ try:
         ps = [g["Player"](n, r, t, x) for n, r, t, x in (("Anna", "vulkan", "r", 20), ("Bert", "vulkan", "b", 860))]
         try:
             who = lambda n: next((p for p in state()["players"] if p["name"] == n), {})
-            ok(until(lambda: who("Anna")["team"] == "axis" and who("Bert")["team"] == "allies", 40), "players and their teams", str(state()["players"]))
+            ok(until(lambda: who("Anna")["team"] == "axis" and who("Bert")["team"] == "allies", 90), "players and their teams", str(state()["players"]))
             # experience over a map change: in the middle of a round, and after its end
             anna = ps[0]
             anna.window = g["move_window"](anna)

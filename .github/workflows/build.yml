@@ -78,8 +78,8 @@ jobs:
       - name: Nothing in it that is not ours to give away
         run: |
           mkdir look && for z in work/dist/*.zip; do unzip -q "$z" -d look; done
-          ! find look \( -name 'pak?.pk3' -o -name 'hd_*' -o -name '*.roq' -o -name '.env' -o -iname '*omnibot*' \) | grep .
-          ! docker run --rm --entrypoint sh et-reborn-game -c 'find /et -type f \( -name "pak?.pk3" -o -iname "*omnibot_et*" -o -name "*.way" \)' | grep .
+          if find look \( -name 'pak?.pk3' -o -name 'hd_*' -o -name '*.roq' -o -name '.env' -o -iname '*omnibot*' \) | grep .; then exit 1; fi
+          if docker run --rm --entrypoint sh et-reborn-game -c 'find /et -type f \( -name "pak?.pk3" -o -iname "*omnibot_et*" -o -name "*.way" \)' | grep .; then exit 1; fi
           cd work/dist && sha256sum *.zip | tee SHA256SUMS.txt
       - uses: actions/upload-artifact@v7
         with: { name: packages, path: work/dist, retention-days: 14 }

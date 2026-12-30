@@ -231,7 +231,8 @@ def maps():
                         e = {"id": m[1], "name": m[1], "about": "", "file": None if p.name == "pak0.pk3" else p.name, "size": p.stat().st_size, "pack": p}
                         arena = names.get(f"scripts/{m[1]}.arena")
                         if arena:
-                            t = plain(z.read(arena)[:20000].decode("latin-1"))
+                            with z.open(arena) as f:  # only its start: packed, a small file can be a huge one
+                                t = plain(f.read(20000).decode("latin-1"))
                             for field, word in (("name", "longname"), ("about", "briefing")):
                                 x = re.search(rf'^\s*{word}\s+"(.*?)"', t, re.M | re.I)
                                 if x:
@@ -284,7 +285,8 @@ def look_into(path):
             names = [n.lower() for n in z.namelist()]
     except (zipfile.BadZipFile, OSError) as e:
         raise Bad("That is not a .pk3 file.") from e
-    if any(n.endswith((".dll", ".so", ".dylib", ".exe")) for n in names):
+    # by name too: the Mac's parts of the game have no ending (cgame_mac)
+    if any(n.endswith((".dll", ".so", ".dylib", ".exe", ".qvm")) or re.match(r"(cgame|ui|qagame|tvgame)[._]", n.rpartition("/")[2]) for n in names):
         raise Bad("There is a program in that file. Only maps are taken.")
     found = [n[5:-4] for n in names if re.fullmatch(r"maps/[^/]+\.bsp", n)]
     if not found:
@@ -512,6 +514,8 @@ POST = {"save": api_save, "reset": api_reset, "rotation": api_rotation, "bots": 
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"), "/style.css": ("style.css", "text/css; charset=utf-8"),
           "/app.js": ("app.js", "text/javascript; charset=utf-8"), "/icon.svg": ("icon.svg", "image/svg+xml")}
 sessions, tries = {}, []
+door = threading.Lock()
+MAX_LINES = 64  # connections at once
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -536,12 +540,14 @@ class Handler(BaseHTTPRequestHandler):
     def user(self):
         m = re.search(r"(?:^|;\s*)et_panel=([\w-]{20,})", self.headers.get("Cookie", ""))
         now = time.time()
-        for k in [k for k, t in sessions.items() if t < now]:
+        for k in [k for k, t in list(sessions.items()) if t < now]:
             sessions.pop(k, None)
         return m[1] if m and m[1] in sessions else None
 
     def do_GET(self):
         path = urlsplit(self.path).path
+        if self.headers.get("Content-Length") or self.headers.get("Transfer-Encoding"):
+            self.close_connection = True  # what follows is not read, and must not pass for the next request
         if path in STATIC:
             f, kind = STATIC[path]
             return self.send(200, (HERE / "static" / f).read_bytes(), kind)
@@ -556,29 +562,38 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path = urlsplit(self.path).path
         origin = self.headers.get("Origin")
-        size = int(self.headers.get("Content-Length") or 0)
+        size = self.headers.get("Content-Length") or "0"
+        if self.headers.get("Transfer-Encoding") or not re.fullmatch(r"[0-9]{1,12}", size):  # "-1" would read without an end
+            self.close_connection = True
+            return self.send(400, {"error": "Not understood."})
+        size = int(size)
         # Another site's page can send forms here, but neither this header nor the right Origin.
         if self.headers.get("X-Panel") != "1" or (origin and urlsplit(origin).netloc != self.headers.get("Host")):
             self.close_connection = True
             return self.send(403, {"error": "Refused."})
         if path == "/api/upload":
             return self.upload(size) if self.user() else self.gone()
-        if size > 1 << 20:
+        if size > (1 << 20 if self.user() else 4096):
             return self.gone()
         try:
             b = json.loads(self.rfile.read(size) or b"{}")
             assert isinstance(b, dict)
-        except (ValueError, AssertionError):
+        except (ValueError, AssertionError, RecursionError):
             return self.send(400, {"error": "Not understood."})
         if path == "/api/login":
             now = time.time()
-            tries[:] = [t for t in tries if t > now - 60]
-            if len(tries) >= 8:
-                return self.send(429, {"error": "Too many tries. Wait a minute."})
             if len(LOGIN) < 8:
                 return self.send(403, {"error": "Set PANEL_PASSWORD (8 characters or more) in .env (in Portainer: the stack's environment variables) and start the panel again."})
-            if not hmac.compare_digest(str(b.get("password", "")).encode(), LOGIN.encode()):
-                tries.append(now)
+            with door:  # one at a time, or many guesses at the same moment would all be let in
+                tries[:] = [t for t in tries if t > now - 60]
+                full = len(tries) >= 8
+                right = not full and hmac.compare_digest(str(b.get("password", "")).encode("utf-8", "replace"), LOGIN.encode())
+                if not full and not right:
+                    tries.append(now)
+            if full:
+                return self.send(429, {"error": "Too many tries. Wait a minute."})
+            if not right:
+                print("panel: a wrong password", flush=True)
                 return self.send(403, {"error": "Wrong password."})
             t = secrets.token_urlsafe(32)
             sessions[t] = now + 12 * 3600
@@ -640,7 +655,26 @@ class Handler(BaseHTTPRequestHandler):
             tmp.unlink(missing_ok=True)
 
 
+class Server(ThreadingHTTPServer):
+    lines = threading.BoundedSemaphore(MAX_LINES)
+
+    def process_request(self, request, client_address):
+        if not self.lines.acquire(blocking=False):
+            return self.shutdown_request(request)
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self.lines.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.lines.release()
+
+
 if __name__ == "__main__":
     if len(LOGIN) < 8:
         print("No PANEL_PASSWORD (8 characters or more) in .env: nobody can sign in.", flush=True)
-    ThreadingHTTPServer(("0.0.0.0", 8000), Handler).serve_forever()
+    Server(("0.0.0.0", 8000), Handler).serve_forever()

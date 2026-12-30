@@ -215,3 +215,19 @@ package ET: Legacy hands out (0.93, 682 maps). Omni-bot names no licence: neithe
 - Old settings of the user: `com_maxfps 85` holds the game at 85 frames a second, `rate 5000` makes downloads slow.
 - With Docker Desktop on Windows the server sees every player under Docker's own address (172.x). Bans and the flood
   protection go by address, so they hit everybody at once. To be looked at before many people play; Linux not tried.
+
+## GitHub, release, Portainer (2026-12-30)
+
+`build.ps1` (or `install.cmd`) builds and installs in one go: 131 s from a clean copy, and the result joined our server. `.github/workflows/build.yml` does
+the same on GitHub's machines, for the Mac and the server too; a tag makes the release. Three things that went wrong on the way: git's `bash.exe` is
+not always one folder above `git.exe`; `! command` in a script with `bash -e` never stops it, so the check for game files had no teeth;
+Windows asks about the firewall for every new copy of the game, also a hidden one.
+
+`server/portainer.yaml` was run from the images without bots and without anything from this folder: bots loaded at the first start, the panel behind nginx with
+HTTPS, the cookie marked Secure.
+
+**The panel's protection, looked through on 2026-12-30.** Found and closed, each with a test (`tools/panel_check.py security`):
+a `Content-Length` of -1 made it read without an end, before any sign-in; guesses at the same moment got past the limit of 8;
+a body it does not read (chunked, or in a GET) could pass for a second request; a map could carry the Mac's program files, which have no ending;
+a packed `.arena` text was unpacked whole; no limit to connections (now 64). The containers cannot gain rights, and the game's has none.
+Left as it is: the limit counts for everybody together, so a stranger who can reach the panel can keep the owner from signing in. nginx's list of addresses is against that.

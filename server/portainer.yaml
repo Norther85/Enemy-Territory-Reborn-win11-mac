@@ -20,6 +20,8 @@ services:
       - ${ET_FOLDER}/maps:/home/et/data/etmain:ro
       - state:/home/et/data/legacy
       - bots:/et/legacy/omni-bot
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     stdin_open: true
     tty: true
     restart: unless-stopped
@@ -27,6 +29,7 @@ services:
     image: ghcr.io/norther85/et-reborn-web:${ET_VERSION:-latest}
     ports: ["${WEB_PORT:-27980}:80"]
     volumes: ["${ET_FOLDER}/maps:/srv/dl/etmain:ro"]
+    security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
   panel:
     image: ghcr.io/norther85/et-reborn-panel:${ET_VERSION:-latest}

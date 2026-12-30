@@ -6,10 +6,15 @@ with bots and a control panel. Everything is compiled from the source of [ET: Le
 
 **No game files are included.** You need your own Enemy Territory; it is free on Steam.
 
+![Axis soldiers in the bunker, 250 frames a second](docs/pictures/axis.jpg)
+![Allied side, 250 frames a second](docs/pictures/allies.jpg)
+
+*Our server with 24 bots, 2560x1080, quality High, with the 4x textures. The counter at the top is the game's own (Show FPS).*
+
 - [What you need](#what-you-need) and [which file goes where](#which-file-goes-where)
 - [Windows](#windows), [Mac](#mac), [Play](#play)
 - [Server](#server): [Portainer](#portainer), [the panel with HTTPS](#the-panel-with-https), [on your own PC](#on-your-own-pc)
-- [Textures](#textures), [Build it yourself](#build-it-yourself), [State](#state)
+- [Textures](#textures), [Build it yourself](#build-it-yourself), [Frames a second](#frames-a-second), [State](#state)
 
 ## What you need
 
@@ -105,6 +110,13 @@ name, the certificate and the addresses that may open it. The game and the downl
 **Simple** in the panel has the maps to click on, ready-made rules, bots, players and a message to everybody. **Advanced** has every setting,
 the map rotation, map files, the log and a console. What is changed there is kept, and goes before the variables above.
 
+![The control panel](docs/pictures/panel.jpg)
+
+**How it is protected.** One password, 8 wrong tries a minute and no more, and a sign-in that ends after 12 hours. Orders from other sites' pages are refused.
+Settings are checked before they reach the game, and map files with programs in them are not taken. Its container is read-only and has no
+rights on the server. `tools/panel_check.py security` tries to get past all of this. It has no HTTPS of its own, so keep it behind nginx,
+open only to your own addresses, and choose long passwords for `PANEL_PASSWORD` and `RCON_PASSWORD`: the second one works from outside through the game's own port.
+
 ### On your own PC
 
 With Docker Desktop, and bots compiled from source too:
@@ -142,6 +154,18 @@ Microsoft's C++ tools), gets the source, builds the game and installs it. `build
 `VERSION`, makes the release and the images `ghcr.io/norther85/et-reborn-game`, `-web` and `-panel`. After a change in `etlegacy/`:
 `git -C etlegacy diff > patches/reborn.patch`; on a Mac `./tools/make_mac_patch.sh`.
 
+## Frames a second
+
+Measured on the map oasis at 3440x1440, quality High, with the 4x textures:
+
+| | Frames a second | How even |
+|---|---|---|
+| Windows, GeForce RTX 5070, Vulkan | 250, steady at the limit that was set | the longest frame 4.3 ms, where 4.0 is ideal; graphics card 22 to 33% busy |
+| Mac mini M4, Metal, 100 Hz screen | 200, two for each picture on the screen | no picture shown twice in 397; graphics part 77% busy |
+
+The game allows 500 at most. The RTX 5070 reached that too, at 3440x1440 with the original textures. A fresh install starts with a limit of 125, so raise Max FPS in
+OPTIONS, SYSTEM, GRAPHICS. Slower graphics cards have not been measured. How it was done: [`docs/plan.md`](docs/plan.md).
+
 ## State
 
 2026-12-30:
@@ -152,7 +176,7 @@ Microsoft's C++ tools), gets the source, builds the game and installs it. `build
 | Mac game | drawn by Metal. 200 frames a second on a Mac mini M4 at 3440x1440 with the textures; joined a server in the same house |
 | Server | runs in Docker Desktop with 24 players, nearly all bots, at a few percent of a processor core |
 | Bots | [Omni-bot](https://github.com/jswigart/omni-bot) 0.93; play all six maps, and know the way on about 680 more |
-| Control panel | tested by script, also behind nginx |
+| Control panel | tested by script, its protection too, and behind nginx. Nobody from outside has examined it |
 | Screens | menus and game in 4:3, 16:10, 16:9 and 21:9, not stretched |
 | Not tested | many real players, a game over the Internet, Intel Macs (not supported) |
 

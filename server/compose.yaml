@@ -15,6 +15,8 @@ services:
       - ./maps:/home/et/data/etmain:ro
       - state:/home/et/data/legacy
       - bots:/et/legacy/omni-bot/et/user
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     stdin_open: true
     tty: true
     restart: unless-stopped
@@ -23,6 +25,7 @@ services:
     image: et-reborn-web
     ports: ["${BIND:-0.0.0.0}:${WEB_PORT:-27980}:80"]
     volumes: ["./maps:/srv/dl/etmain:ro"]
+    security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
   panel:
     build: { context: panel }
