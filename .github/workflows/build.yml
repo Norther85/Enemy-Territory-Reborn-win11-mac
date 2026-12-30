@@ -96,8 +96,11 @@ jobs:
             echo "$HUB_TOKEN" | docker login -u "$HUB_USER" --password-stdin
             to="$to $HUB_USER"
           fi
+          # the first upload of a new image to ghcr.io can fail, the next one works
+          push() { for n in 1 2 3 4 5; do docker push -q "$1" && return 0; echo "Try $n failed: $1"; sleep $((n * 10)); done; return 1; }
           for t in $to; do for i in game web panel; do for v in "$TAG" latest; do
-            docker tag et-reborn-$i "$t/et-reborn-$i:$v" && docker push -q "$t/et-reborn-$i:$v"
+            docker tag et-reborn-$i "$t/et-reborn-$i:$v"
+            push "$t/et-reborn-$i:$v"
           done; done; done
       - name: Release
         if: env.TAG != ''
